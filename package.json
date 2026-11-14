@@ -22,7 +22,7 @@
     "turbo": "^2.5.3",
     "typescript": "npm:@typescript/typescript6@6.0.2"
   },
-  "packageManager": "pnpm@10.34.5",
+  "packageManager": "pnpm@11.28.9",
   "engines": {
     "node": ">=24"
   }

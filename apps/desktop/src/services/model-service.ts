@@ -71,6 +71,18 @@ type FetchedModel = Pick<
 
 const PROVIDER_REQUEST_TIMEOUT_MS = 10_000;
 
+// Best-first order for picking a local model automatically: at startup, after
+// logout or deletion, and when transcribing with no model selected.
+const LOCAL_MODEL_PREFERENCE = [
+  "whisper-large-v3-turbo",
+  "whisper-large-v3",
+  "whisper-medium",
+  "whisper-small",
+  "whisper-base",
+  "whisper-tiny",
+  "parakeet-tdt-0.6b-v3",
+];
+
 function getProviderIdentity(provider: RemoteProvider) {
   const providerType = getRemoteProviderType(provider);
 
@@ -298,17 +310,8 @@ class ModelService extends EventEmitter {
             const downloadedModelIds = Object.keys(downloadedModels);
 
             if (downloadedModelIds.length > 0) {
-              const preferredOrder = [
-                "whisper-large-v3-turbo",
-                "whisper-large-v3",
-                "whisper-medium",
-                "whisper-small",
-                "whisper-base",
-                "whisper-tiny",
-              ];
-
               let newModelId = downloadedModelIds[0];
-              for (const candidateId of preferredOrder) {
+              for (const candidateId of LOCAL_MODEL_PREFERENCE) {
                 if (downloadedModels[candidateId]) {
                   newModelId = candidateId;
                   break;
@@ -348,16 +351,7 @@ class ModelService extends EventEmitter {
 
         if (downloadedModelCount > 0) {
           // Auto-select the best available model using the preferred order
-          const preferredOrder = [
-            "whisper-large-v3-turbo",
-            "whisper-large-v3",
-            "whisper-medium",
-            "whisper-small",
-            "whisper-base",
-            "whisper-tiny",
-          ];
-
-          for (const candidateId of preferredOrder) {
+          for (const candidateId of LOCAL_MODEL_PREFERENCE) {
             if (downloadedModels[candidateId]) {
               await this.applySpeechModelSelection(
                 candidateId,
@@ -406,17 +400,8 @@ class ModelService extends EventEmitter {
 
             if (downloadedModelIds.length > 0) {
               // Find the best local model from preferred order
-              const preferredOrder = [
-                "whisper-large-v3-turbo",
-                "whisper-large-v3",
-                "whisper-medium",
-                "whisper-small",
-                "whisper-base",
-                "whisper-tiny",
-              ];
-
               let newModelId = downloadedModelIds[0]; // Fallback to first available
-              for (const candidateId of preferredOrder) {
+              for (const candidateId of LOCAL_MODEL_PREFERENCE) {
                 if (downloadedModels[candidateId]) {
                   newModelId = candidateId;
                   break;
@@ -751,17 +736,9 @@ class ModelService extends EventEmitter {
     if (wasSelected) {
       // Try to auto-select next best model
       const remainingModels = await this.getValidDownloadedModels();
-      const preferredOrder = [
-        "whisper-large-v3-turbo",
-        "whisper-large-v1",
-        "whisper-medium",
-        "whisper-small",
-        "whisper-base",
-        "whisper-tiny",
-      ];
 
       let autoSelected = false;
-      for (const candidateId of preferredOrder) {
+      for (const candidateId of LOCAL_MODEL_PREFERENCE) {
         if (remainingModels[candidateId]) {
           await this.applySpeechModelSelection(
             candidateId,
@@ -951,30 +928,21 @@ class ModelService extends EventEmitter {
     await this.applySpeechModelSelection(modelId, "manual", oldModelId);
   }
 
-  // Get best available model path for transcription (used by WhisperProvider)
-  async getBestAvailableModelPath(): Promise<string | null> {
+  // Get best available local model for transcription (used by WhisperProvider)
+  async getBestAvailableModel(): Promise<DBModel | null> {
     const downloadedModels = await this.getValidDownloadedModels();
     const selectedModelId = await this.getSelectedModel();
 
     // If a specific model is selected and available, use it
     if (selectedModelId && downloadedModels[selectedModelId]) {
-      return downloadedModels[selectedModelId].localPath;
+      return downloadedModels[selectedModelId];
     }
 
     // Otherwise, find the best available model (prioritize by quality)
-    const preferredOrder = [
-      "whisper-large-v3-turbo",
-      "whisper-large-v1",
-      "whisper-medium",
-      "whisper-small",
-      "whisper-base",
-      "whisper-tiny",
-    ];
-
-    for (const modelId of preferredOrder) {
+    for (const modelId of LOCAL_MODEL_PREFERENCE) {
       const model = downloadedModels[modelId];
       if (model?.localPath) {
-        return model.localPath;
+        return model;
       }
     }
 

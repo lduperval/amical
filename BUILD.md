@@ -17,7 +17,7 @@ pnpm make:linux
 ```
 
 The installer is written to
-`apps/desktop/out/make/deb/x64/amical-desktop_1.12.0~beta.7_amd64.deb`.
+`apps/desktop/out/make/deb/x64/amical-desktop_1.13.2_amd64.deb`.
 `pnpm install` applies the tracked Whisper patch and builds its native addon;
 `pnpm make:linux` builds and verifies the `uinput` helper. The patched
 `whisper.cpp` submodule may appear modified after installation.
@@ -42,7 +42,7 @@ By default, building Amical without any extra flags produces the standard, unive
 ### Core Build Tools
 
 - **Node.js**: 24.x
-- **pnpm**: 10.34.5, pinned in `package.json` (`corepack enable`)
+- **pnpm**: 11.28.9, pinned in `package.json` (`corepack enable`)
 - **Rust / Cargo**: 1.80+ (`rustup default stable`)
 - **CMake**: 3.20+
 - **C/C++ Compiler**: `gcc` / `g++` or `clang`
