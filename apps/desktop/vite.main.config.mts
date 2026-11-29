@@ -9,6 +9,9 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: posthogSourceMapPlugins(),
     define: {
+      __AMICAL_DEV_PACKAGE: JSON.stringify(
+        process.env.AMICAL_DEV_PACKAGE === "1",
+      ),
       __BUNDLED_POSTHOG_API_KEY: JSON.stringify(env.POSTHOG_API_KEY || ""),
       __BUNDLED_POSTHOG_HOST: JSON.stringify(env.POSTHOG_HOST || ""),
       __BUNDLED_TELEMETRY_ENABLED: JSON.stringify(

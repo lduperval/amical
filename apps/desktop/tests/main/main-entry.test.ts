@@ -50,6 +50,7 @@ describe("main entry", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("configures XWayland without forcing software rendering", async () => {
@@ -118,6 +119,16 @@ describe("main entry", () => {
     vi.clearAllMocks();
     const installed = await importEntry({ packaged: true });
     expect(installed.app.setName).not.toHaveBeenCalled();
+  });
+
+  it("keeps the installed Amical profile for the AmicalDev package", async () => {
+    vi.stubGlobal("__AMICAL_DEV_PACKAGE", true);
+    const { app } = await importEntry({ packaged: true });
+    expect(app.setName).toHaveBeenCalledWith("AmicalDev");
+    expect(app.setPath).toHaveBeenCalledWith(
+      "userData",
+      expect.stringMatching(/[/\\]Amical$/),
+    );
   });
 
   it("shows an error dialog and exits when the app module fails to load", async () => {

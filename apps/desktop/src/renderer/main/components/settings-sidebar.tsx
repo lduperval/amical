@@ -141,7 +141,11 @@ export function SettingsSidebar({
                 className="!size-7"
               />
               <span className="font-semibold">
-                {t("settings.sidebar.brand")}
+                {import.meta.env.DEV ||
+                (typeof __AMICAL_DEV_PACKAGE !== "undefined" &&
+                  __AMICAL_DEV_PACKAGE)
+                  ? "AmicalDev"
+                  : t("settings.sidebar.brand")}
               </span>
             </div>
           </SidebarMenuButton>

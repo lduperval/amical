@@ -47,9 +47,10 @@ export class TrayManager {
     }
     this.tray = new Tray(icon);
 
+    const isDevApp = !app.isPackaged || app.getName?.() === "AmicalDev";
     // Set tooltip
     this.tray.setToolTip(
-      app.isPackaged ? t("tray.tooltip") : `AmicalDev (${app.getVersion()})`,
+      isDevApp ? `AmicalDev (${app.getVersion()})` : t("tray.tooltip"),
     );
 
     // Click and double-click can arrive before async window creation finishes.
@@ -62,7 +63,7 @@ export class TrayManager {
 
     // Create context menu
     const contextMenu = Menu.buildFromTemplate([
-      ...(!app.isPackaged
+      ...(isDevApp
         ? [
             { label: "AmicalDev", enabled: false },
             { type: "separator" as const },
@@ -89,7 +90,7 @@ export class TrayManager {
       },
       { type: "separator" as const },
       {
-        label: app.isPackaged ? t("tray.quit") : `${t("tray.quit")} AmicalDev`,
+        label: isDevApp ? `${t("tray.quit")} AmicalDev` : t("tray.quit"),
         click: () => {
           logger.main.info("Quit requested from tray");
           app.quit();

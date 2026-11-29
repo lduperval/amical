@@ -457,6 +457,12 @@ export class WindowManager extends EventEmitter {
         contextIsolation: true,
       },
     });
+    if (app.getName?.() === "AmicalDev") {
+      this.mainWindow.setTitle("AmicalDev");
+      this.mainWindow.on("page-title-updated", (event) =>
+        event.preventDefault(),
+      );
+    }
     if (inactive) {
       this.mainWindow.showInactive();
     }

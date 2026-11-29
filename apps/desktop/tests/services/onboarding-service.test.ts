@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { systemPreferences } from "electron";
 import { OnboardingService } from "../../src/services/onboarding-service";
 import {
   OnboardingScreen,
@@ -47,6 +48,28 @@ const finalState = (
   selectedModelType: ModelType.Cloud,
   modelRecommendation: undefined,
   ...overrides,
+});
+
+describe("OnboardingService.checkNeedsOnboarding", () => {
+  it("handles first launch when the microphone status API is unavailable", async () => {
+    const original = systemPreferences.getMediaAccessStatus;
+    Object.defineProperty(systemPreferences, "getMediaAccessStatus", {
+      configurable: true,
+      value: undefined,
+    });
+    try {
+      const { service } = createService(null);
+      const result = await service.checkNeedsOnboarding();
+      expect(result.needed).toBe(true);
+      expect(result.missingPermissions.microphone).toBe(false);
+    } finally {
+      Object.defineProperty(systemPreferences, "getMediaAccessStatus", {
+        configurable: true,
+        writable: true,
+        value: original,
+      });
+    }
+  });
 });
 
 describe("OnboardingService.completeOnboarding", () => {

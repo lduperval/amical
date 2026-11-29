@@ -4,7 +4,10 @@ import path from "node:path";
 import { showFatalStartupDialog } from "./fatal-startup-dialog";
 import { getLinuxOzonePlatform } from "../utils/linux-windowing";
 
-if (!app.isPackaged) app.setName("AmicalDev");
+const isDevApp =
+  !app.isPackaged ||
+  (typeof __AMICAL_DEV_PACKAGE !== "undefined" && __AMICAL_DEV_PACKAGE);
+if (isDevApp) app.setName("AmicalDev");
 
 // Configure Chromium synchronously in the entry point, before loading the
 // application's dependency graph. The Ozone switch must be applied before
@@ -38,9 +41,9 @@ if (!started && process.platform === "linux") {
 // run next to an installed Amical.
 const profileDir =
   process.env.AMICAL_E2E_USER_DATA_DIR ||
-  (app.isPackaged
-    ? undefined
-    : path.join(app.getPath("appData"), "Amical-dev"));
+  (isDevApp
+    ? path.join(app.getPath("appData"), app.isPackaged ? "Amical" : "Amical-dev")
+    : undefined);
 if (profileDir) {
   app.setPath("userData", profileDir);
   app.setPath("sessionData", profileDir);

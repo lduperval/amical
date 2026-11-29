@@ -448,7 +448,7 @@ export class OnboardingService extends EventEmitter {
       logger.main.info("Onboarding needed", {
         forceOnboarding,
         notCompleted: !hasCompleted,
-        microphoneStatus: systemPreferences.getMediaAccessStatus("microphone"),
+        microphoneGranted: permissions.microphone,
         accessibility: permissions.accessibility,
       });
     }
