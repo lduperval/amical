@@ -3,11 +3,15 @@ import { trpcClient } from "@/trpc/react";
 // Single source of truth for the widget window's mouse pass-through.
 //
 // Independent surfaces want the widget to be clickable at different times:
-// an active notification toast, a hovered FAB, an open draft review, or the
-// renderer error fallback. Each only reports its own reason and we derive
-// ignore from the union: the window stays interactive while ANY reason is
-// active, and only goes click-through once they're all gone.
-export type PassThroughReason = "toast" | "hover" | "draft" | "error" | "drag";
+// A toast, hovered FAB, notification card, draft, error, or drag can require
+// interaction. The window remains interactive while any reason is active.
+export type PassThroughReason =
+  | "toast"
+  | "hover"
+  | "feed"
+  | "draft"
+  | "error"
+  | "drag";
 
 const activeReasons = new Set<PassThroughReason>();
 

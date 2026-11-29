@@ -28,6 +28,12 @@ export default defineConfig(({ mode }) => {
       ),
       __BUNDLED_GLEAP_API_KEY: JSON.stringify(env.GLEAP_API_KEY || ""),
       __BUNDLED_AUTH_REDIRECT_URI: JSON.stringify(env.AUTH_REDIRECT_URI || ""),
+      __BUNDLED_SEQUENZY_PUBLIC_KEY: JSON.stringify(
+        env.SEQUENZY_PUBLIC_KEY || "",
+      ),
+      __BUNDLED_SEQUENZY_COMPANY_ID: JSON.stringify(
+        env.SEQUENZY_COMPANY_ID || "",
+      ),
     },
     build: {
       rollupOptions: {
