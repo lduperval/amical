@@ -53,6 +53,7 @@ export const EXTERNAL_DEPENDENCIES = [
   "better-sqlite3",
   "onnxruntime-node",
   "@amical/whisper-wrapper",
+  "@amical/llama-wrapper",
   // Add any other native modules you need here
 ];
 
@@ -289,23 +290,24 @@ const config: ForgeConfig = {
 
       // Prune heavy native sources that trigger MAX_PATH on Windows packages.
       // Must stay AFTER the symlink-dereference pass above: before it,
-      // node_modules/@amical/whisper-wrapper is a pnpm symlink into
-      // packages/whisper-wrapper, and rmSync would follow it and delete the
-      // real whisper.cpp submodule working tree from the source checkout.
-      const whisperWrapperPath = join(
-        localNodeModules,
-        "@amical",
-        "whisper-wrapper",
-      );
-      const whisperPruneTargets = [
-        join(whisperWrapperPath, "whisper.cpp"),
-        join(whisperWrapperPath, "build"),
-        join(whisperWrapperPath, ".cmake-js"),
-      ];
-      for (const target of whisperPruneTargets) {
-        if (existsSync(target)) {
-          console.log(`Pruning ${target} from packaged output`);
-          rmSync(target, { recursive: true, force: true });
+      // node_modules/@amical/<wrapper> is a pnpm symlink into
+      // packages/<wrapper>, and rmSync would follow it and delete the real
+      // submodule working tree from the source checkout.
+      for (const [wrapper, sources] of [
+        ["whisper-wrapper", "whisper.cpp"],
+        ["llama-wrapper", "llama.cpp"],
+      ]) {
+        const wrapperPath = join(localNodeModules, "@amical", wrapper);
+        for (const target of [
+          join(wrapperPath, sources),
+          join(wrapperPath, "build"),
+          join(wrapperPath, ".cmake-js"),
+          join(wrapperPath, ".home"),
+        ]) {
+          if (existsSync(target)) {
+            console.log(`Pruning ${target} from packaged output`);
+            rmSync(target, { recursive: true, force: true });
+          }
         }
       }
 
@@ -669,6 +671,40 @@ const config: ForgeConfig = {
               );
             }
           }
+
+          // whisper.node and llama.node use OpenMP on x64 (build-addon.js
+          // turns it off for arm64), so they import vcomp140.dll. It is not
+          // part of Windows, and Windows looks for it next to the .node first.
+          if (arch === "x64") {
+            const nativeDirs = ["whisper-wrapper", "llama-wrapper"].flatMap(
+              (wrapper) => {
+                const nativeRoot = join(
+                  outputPath,
+                  "resources",
+                  "app.asar.unpacked",
+                  "node_modules",
+                  "@amical",
+                  wrapper,
+                  "native",
+                );
+                return readdirSync(nativeRoot)
+                  .map((variant) => join(nativeRoot, variant))
+                  .filter((dir) => statSync(dir).isDirectory());
+              },
+            );
+            try {
+              copyDllToTargets(
+                "C:\\Windows\\System32",
+                "vcomp140.dll",
+                nativeDirs,
+              );
+            } catch (error) {
+              console.error(`  ✗ Failed to copy vcomp140.dll:`, error);
+              throw new Error(
+                `Failed to bundle vcomp140.dll. The build machine must have Visual C++ runtime installed.`,
+              );
+            }
+          }
         }
         console.log("✓ VC++ runtime DLLs bundled successfully");
       } else if (platform === "linux") {
@@ -734,7 +770,7 @@ const config: ForgeConfig = {
   packagerConfig: {
     asar: {
       unpack:
-        "{*.node,*.dylib,*.so,*.dll,*.metal,**/node_modules/@amical/whisper-wrapper/**,**/whisper.cpp/**,**/.vite/build/whisper-worker-fork.js,**/node_modules/jest-worker/**,**/onnxruntime-node/bin/**}",
+        "{*.node,*.dylib,*.so,*.dll,*.metal,**/node_modules/@amical/whisper-wrapper/**,**/whisper.cpp/**,**/.vite/build/whisper-worker-fork.js,**/node_modules/@amical/llama-wrapper/**,**/.vite/build/llama-worker-fork.js,**/node_modules/jest-worker/**,**/onnxruntime-node/bin/**}",
     },
     name: "Amical",
     executableName: "Amical",

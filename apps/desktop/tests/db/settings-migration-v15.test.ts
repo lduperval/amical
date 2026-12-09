@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  CURRENT_SETTINGS_VERSION,
-  migrateSettings,
-} from "../../src/db/settings-migrations";
+import { migrateSettings } from "../../src/db/settings-migrations";
 import { migrateToV15 } from "../../src/db/settings-migrations/v15";
 
 describe("migrateToV15", () => {
@@ -50,7 +47,6 @@ describe("migrateToV15", () => {
   });
 
   it("remains registered before the current migration", () => {
-    expect(CURRENT_SETTINGS_VERSION).toBe(17);
     expect(
       migrateSettings(
         {

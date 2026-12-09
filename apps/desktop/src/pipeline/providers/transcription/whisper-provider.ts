@@ -8,9 +8,14 @@ import type {
 } from "../../core/pipeline-types";
 import { logger } from "../../../main/logger";
 import { ModelService } from "../../../services/model-service";
-import { SimpleForkWrapper } from "./simple-fork-wrapper";
+import {
+  SimpleForkWrapper,
+  type WorkerFailureHandler,
+} from "../../utils/simple-fork-wrapper";
+// Decided here, not in the worker: the llama engine uses the same policy, and
+// a worker must not import a module that the main process also imports.
+import { resolveLocalGpuDecision } from "../../utils/local-gpu-policy";
 import * as path from "path";
-import { app } from "electron";
 import {
   EngineDisposed,
   LocalTranscriptionFailed,
@@ -19,7 +24,7 @@ import {
   WorkerInitFailed,
   isLocalWhisperError,
 } from "../../../types/errors";
-import { isLocalTranscriptionSupported } from "../../../utils/os-version";
+import { isLocalModelSupported } from "../../../utils/os-version";
 import { extractSpeechFromVad } from "../../utils/vad-audio-filter";
 import { buildWhisperPrompt } from "./whisper-prompt";
 import { baseLanguageCode } from "../../../constants/languages";
@@ -297,10 +302,15 @@ export class WhisperProvider implements TranscriptionEngine {
 
   private readonly resourceMutex = new Mutex();
   private workerWrapper: SimpleForkWrapper | null = null;
+  // Taken when the worker starts; used for each model the worker loads.
+  private workerUseGpu = true;
   private disposed = false;
   private disposalPromise: Promise<void> | null = null;
 
-  constructor(private readonly modelService: ModelService) {}
+  constructor(
+    private readonly modelService: ModelService,
+    private readonly onWorkerFailure: WorkerFailureHandler,
+  ) {}
 
   openSession(
     options: OpenTranscriptionSessionOptions,
@@ -352,7 +362,7 @@ export class WhisperProvider implements TranscriptionEngine {
     // On-device transcription requires macOS 15+ (the bundled bindings only
     // load there). Refuse before forking the worker so the native binding is
     // never loaded on an unsupported OS.
-    if (!isLocalTranscriptionSupported()) {
+    if (!isLocalModelSupported()) {
       throw new LocalTranscriptionUnsupported({
         message: "Local transcription requires macOS 15 or later.",
       });
@@ -360,15 +370,17 @@ export class WhisperProvider implements TranscriptionEngine {
 
     let worker = this.workerWrapper;
     if (!worker) {
-      const workerPath = app.isPackaged
-        ? path.join(__dirname, "whisper-worker-fork.js")
-        : path.join(process.cwd(), ".vite/build/whisper-worker-fork.js");
-
+      const gpu = await resolveLocalGpuDecision();
+      this.workerUseGpu = gpu.useGpu;
       logger.transcription.info(
-        `Initializing Whisper worker at: ${workerPath}`,
+        `Initializing Whisper worker (local model GPU ${gpu.useGpu ? "enabled" : "disabled"}: ${gpu.reason})`,
       );
 
-      worker = new SimpleForkWrapper(workerPath, this.getNodeBinaryPath());
+      worker = new SimpleForkWrapper(
+        "whisper-worker-fork.js",
+        this.onWorkerFailure,
+        logger.transcription,
+      );
 
       try {
         await worker.initialize();
@@ -396,7 +408,11 @@ export class WhisperProvider implements TranscriptionEngine {
     }
 
     try {
-      await worker.exec("initializeModel", [model.path, model.engine]);
+      await worker.exec("initializeModel", [
+        model.path,
+        model.engine,
+        this.workerUseGpu,
+      ]);
     } catch (error) {
       if (this.workerWrapper === worker) {
         this.workerWrapper = null;
@@ -502,23 +518,6 @@ export class WhisperProvider implements TranscriptionEngine {
 
     logger.transcription.debug("Generated initial prompt: empty");
     return "";
-  }
-
-  private getNodeBinaryPath(): string {
-    const platform = process.platform;
-    const arch = process.arch;
-    const binaryName = platform === "win32" ? "node.exe" : "node";
-
-    if (app.isPackaged) {
-      return path.join(process.resourcesPath, binaryName);
-    }
-
-    return path.join(
-      __dirname,
-      "../../node-binaries",
-      `${platform}-${arch}`,
-      binaryName,
-    );
   }
 
   dispose(): Promise<void> {

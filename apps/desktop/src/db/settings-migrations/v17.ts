@@ -1,18 +1,42 @@
 import type { AppSettingsData } from "../schema";
-import { migrateToV16 } from "./v16";
+import { isAmicalCloudSelectionValue } from "../../utils/model-selection";
 
-// v16 -> v17: telemetry is now off until the user opts in or signs in. Before
-// v16 a missing value meant on, so installs that finished onboarding (or are
-// signed in) keep it on. Installs still in onboarding get the new default and
-// choose during onboarding.
+type AppSettingsDataBeforeV17 = AppSettingsData & {
+  modelProvidersConfig?: AppSettingsData["modelProvidersConfig"] & {
+    defaultLanguageModel?: string;
+  };
+};
+
+// v16 -> v17: one formatting model. Before v17, formatting used
+// formatterConfig.modelId and, when that was empty, the separate
+// modelProvidersConfig.defaultLanguageModel; Amical Cloud formatting also
+// fell back to it. The default moves into the formatter config where it
+// was the fallback, and the field is removed.
 export function migrateToV17(data: unknown): AppSettingsData {
-  // Also covers installs whose v16 came from upstream rather than this fork.
-  const oldData = migrateToV16(data);
-  if (oldData.telemetry?.enabled !== undefined) {
+  const oldData = data as AppSettingsDataBeforeV17;
+  const providers = oldData.modelProvidersConfig;
+  if (!providers || !("defaultLanguageModel" in providers)) {
     return oldData;
   }
-  if (!oldData.onboarding?.completedVersion && !oldData.auth?.isAuthenticated) {
-    return oldData;
+
+  const { defaultLanguageModel, ...otherProviders } = providers;
+  const formatter = oldData.formatterConfig;
+  let formatterConfig = formatter;
+  if (defaultLanguageModel && !formatter?.modelId) {
+    formatterConfig = {
+      enabled: false,
+      ...formatter,
+      modelId: defaultLanguageModel,
+      fallbackModelId: defaultLanguageModel,
+    };
+  } else if (
+    defaultLanguageModel &&
+    formatter &&
+    isAmicalCloudSelectionValue(formatter.modelId) &&
+    !formatter.fallbackModelId
+  ) {
+    formatterConfig = { ...formatter, fallbackModelId: defaultLanguageModel };
   }
-  return { ...oldData, telemetry: { enabled: true } };
+
+  return { ...oldData, modelProvidersConfig: otherProviders, formatterConfig };
 }

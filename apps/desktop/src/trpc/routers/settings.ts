@@ -7,12 +7,14 @@ import { createRouter, procedure } from "../trpc";
 import { dbPath, closeDatabase } from "../../db";
 import type { AppSettingsData } from "../../db/schema";
 import type { AppPreferences } from "../../services/settings-service";
+import type { SystemInfo } from "../../services/posthog-client";
 import * as fs from "fs/promises";
 import {
   HISTORY_RETENTION_PERIODS,
   DEFAULT_HISTORY_RETENTION_PERIOD,
 } from "../../constants/history-retention";
 import { supportedLocales } from "../../i18n/shared";
+import { LOCAL_LANGUAGE_MODEL_UNLOAD_MINUTES } from "../../constants/models";
 import { getRelaunchArgs } from "../../main/launch-options";
 
 // FormatterConfig schema
@@ -138,7 +140,10 @@ export const settingsRouter = createRouter({
         confidenceThreshold: z.number().optional(),
         enablePunctuation: z.boolean().optional(),
         enableTimestamps: z.boolean().optional(),
-        preloadWhisperModel: z.boolean().optional(),
+        preloadSpeechModel: z.boolean().optional(),
+        localLanguageModelUnloadMinutes: z
+          .literal(LOCAL_LANGUAGE_MODEL_UNLOAD_MINUTES)
+          .optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
@@ -148,13 +153,13 @@ export const settingsRouter = createRouter({
           throw new Error("SettingsService not available");
         }
 
-        // Check if preloadWhisperModel setting is changing
+        // Check if preloadSpeechModel setting is changing
         const currentSettings =
           await settingsService.getTranscriptionSettings();
         const preloadChanged =
-          input.preloadWhisperModel !== undefined &&
+          input.preloadSpeechModel !== undefined &&
           currentSettings &&
-          input.preloadWhisperModel !== currentSettings.preloadWhisperModel;
+          input.preloadSpeechModel !== currentSettings.preloadSpeechModel;
 
         // Merge with existing settings to provide all required fields
         const mergedSettings = {
@@ -171,13 +176,10 @@ export const settingsRouter = createRouter({
 
         // Handle model preloading change (fire-and-forget to avoid blocking UI)
         if (preloadChanged) {
-          const transcriptionService = ctx.services.transcriptionService;
-          if (transcriptionService) {
-            transcriptionService.handleModelChange().catch((err) => {
-              const logger = ctx.logger;
-              logger?.main.error("Failed to handle model change:", err);
-            });
-          }
+          ctx.services.transcriptionService.handleModelChange().catch((err) => {
+            const logger = ctx.logger;
+            logger?.main.error("Failed to handle model change:", err);
+          });
         }
 
         return true;
@@ -289,6 +291,19 @@ export const settingsRouter = createRouter({
       return { success: true as const, warning: result.warning };
     }),
 
+  // Replace all shortcut bindings with the platform defaults
+  resetShortcuts: procedure.mutation(async ({ ctx }) => {
+    const shortcutManager = ctx.services.shortcutManager;
+    if (!shortcutManager) {
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "ShortcutManager not available",
+      });
+    }
+    await shortcutManager.resetShortcutsToDefaults();
+    return true;
+  }),
+
   // Set shortcut recording state
   setShortcutRecordingState: procedure
     .input(z.boolean())
@@ -386,15 +401,44 @@ export const settingsRouter = createRouter({
     });
   }),
 
+  // Change trigger for getDictationSettings: the tray and widget menus can
+  // change the languages while Settings is open. No initial emit.
+  // eslint-disable-next-line deprecation/deprecation
+  dictationSettingsUpdates: procedure.subscription(({ ctx }) => {
+    return observable<void>((emit) => {
+      const settingsService = ctx.services.settingsService;
+      const handleDictationSettingsChanged = () => emit.next();
+      settingsService.on(
+        "dictation-settings-changed",
+        handleDictationSettingsChanged,
+      );
+      return () => {
+        settingsService.off(
+          "dictation-settings-changed",
+          handleDictationSettingsChanged,
+        );
+      };
+    });
+  }),
+
   // Widget visibility preference, including its initial value. The widget
   // renderer combines this with its recording, draft, and toast state.
+  // "Hide widget for 1 hour" reads as the preference being off.
   // eslint-disable-next-line deprecation/deprecation
   widgetVisibilityPreference: procedure.subscription(({ ctx }) => {
     return observable<boolean>((emit) => {
       const settingsService = ctx.services.settingsService;
+      const windowManager = ctx.services.windowManager;
       const logger = ctx.logger;
       let active = true;
-      let receivedVisibilityUpdate = false;
+      let showWhileInactive: boolean | null = null;
+
+      const emitVisibility = () => {
+        if (showWhileInactive === null) return;
+        emit.next(
+          showWhileInactive && !windowManager.isWidgetTemporarilyHidden(),
+        );
+      };
 
       const handlePreferencesChanged = ({
         changes,
@@ -402,18 +446,20 @@ export const settingsRouter = createRouter({
         changes: Partial<AppPreferences>;
       }) => {
         if (changes.showWidgetWhileInactive !== undefined) {
-          receivedVisibilityUpdate = true;
-          emit.next(changes.showWidgetWhileInactive);
+          showWhileInactive = changes.showWidgetWhileInactive;
+          emitVisibility();
         }
       };
 
       settingsService.on("preferences-changed", handlePreferencesChanged);
+      windowManager.on("widget-temporary-hide-changed", emitVisibility);
 
       const emitInitialPreference = async () => {
         try {
           const preferences = await settingsService.getPreferences();
-          if (active && !receivedVisibilityUpdate) {
-            emit.next(preferences.showWidgetWhileInactive);
+          if (active && showWhileInactive === null) {
+            showWhileInactive = preferences.showWidgetWhileInactive;
+            emitVisibility();
           }
         } catch (error) {
           logger?.main.error(
@@ -428,6 +474,7 @@ export const settingsRouter = createRouter({
       return () => {
         active = false;
         settingsService.off("preferences-changed", handlePreferencesChanged);
+        windowManager.off("widget-temporary-hide-changed", emitVisibility);
       };
     });
   }),
@@ -488,25 +535,7 @@ export const settingsRouter = createRouter({
           throw new Error("SettingsService not available");
         }
 
-        const currentSettings = await settingsService.getRecordingSettings();
-
-        const updatedSettings = {
-          // Defaults match the canonical recording settings (app-settings.ts);
-          // only used to backfill required fields on a first-ever write.
-          defaultFormat: "wav" as const,
-          sampleRate: 16000 as const,
-          autoStopSilence: true,
-          silenceThreshold: 3,
-          maxRecordingDuration: 60,
-          ...currentSettings,
-          microphonePriority: input.priority,
-          // Any explicit chain write supersedes a pending legacy-heal value.
-          // TEMPORARY (v13 heal): remove with `pendingMicrophoneName` — see
-          // useHealPendingMicrophone.
-          pendingMicrophoneName: undefined,
-        };
-
-        await settingsService.setRecordingSettings(updatedSettings);
+        await settingsService.setMicrophonePriority(input.priority);
 
         const logger = ctx.logger;
         if (logger) {
@@ -781,6 +810,21 @@ export const settingsRouter = createRouter({
       feedbackSurveyId:
         process.env.FEEDBACK_SURVEY_ID || __BUNDLED_FEEDBACK_SURVEY_ID,
     };
+  }),
+
+  // Sends the system info once the main process has it. It is collected
+  // after startup, so getTelemetryConfig can come back without it.
+  onTelemetrySystemInfo: procedure.subscription(({ ctx }) => {
+    return observable<SystemInfo>((emit) => {
+      const client = ctx.services.posthogClient;
+      const onCollected = (systemInfo: SystemInfo) => emit.next(systemInfo);
+      client.on("system-info-collected", onCollected);
+      if (client.systemInfo) emit.next(client.systemInfo);
+
+      return () => {
+        client.off("system-info-collected", onCollected);
+      };
+    });
   }),
 
   // Gleap public SDK key for the footer support chat. Builds without the key

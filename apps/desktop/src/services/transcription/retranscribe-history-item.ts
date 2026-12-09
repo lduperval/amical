@@ -12,6 +12,7 @@ import { isAmicalCloudSelectionValue } from "../../utils/model-selection";
 import { loadDictationContext } from "./load-dictation-context";
 import {
   accumulateTranscriptionResult,
+  type FormattingProviderFactory,
   mergeDetectedLanguage,
   prepareTranscriptText,
   sanitizeDetectedLanguage,
@@ -23,6 +24,7 @@ export interface RetranscribeHistoryItemDependencies {
   settingsService: SettingsService;
   modelService: ModelService;
   telemetryService: TelemetryService;
+  createFormattingProvider: FormattingProviderFactory;
   processVadFrames(frames: Float32Array[]): Promise<number[]>;
   engineForSelectedModel(selectedModelId: string | null): TranscriptionEngine;
   withTranscriptionLock<T>(work: () => Promise<T>): Promise<T>;
@@ -147,6 +149,7 @@ export async function retranscribeHistoryItem(
     {
       settingsService: dependencies.settingsService,
       modelService: dependencies.modelService,
+      createFormattingProvider: dependencies.createFormattingProvider,
     },
   );
   const completeTranscription = prepared.text;

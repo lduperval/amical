@@ -32,6 +32,14 @@ vi.mock("@/trpc/react", () => ({
       linuxWindowingMode: {
         useQuery: () => ({ data: mocks.linuxWindowingMode }),
       },
+      showContextMenu: {
+        useMutation: () => ({ mutateAsync: vi.fn() }),
+      },
+    },
+    settings: {
+      getShortcuts: {
+        useQuery: () => ({ data: undefined, refetch: vi.fn() }),
+      },
     },
   },
 }));
@@ -93,6 +101,7 @@ describe("FloatingButton recording triggers", () => {
         startRecording: vi.fn(),
         stopRecording: vi.fn(),
         dismissRecording: vi.fn(),
+        hintAllowed: true,
       }),
     );
     expect(mocks.setControlSize).toHaveBeenLastCalledWith({
@@ -130,6 +139,7 @@ describe("FloatingButton recording triggers", () => {
         startRecording,
         stopRecording: vi.fn(),
         dismissRecording: vi.fn(),
+        hintAllowed: true,
       }),
     );
 
@@ -157,6 +167,7 @@ describe("FloatingButton recording triggers", () => {
         startRecording: vi.fn(),
         stopRecording: vi.fn(),
         dismissRecording: vi.fn(),
+        hintAllowed: true,
       }),
     );
 
@@ -212,6 +223,7 @@ describe("FloatingButton recording triggers", () => {
         startRecording: vi.fn(),
         stopRecording: vi.fn(),
         dismissRecording: vi.fn(),
+        hintAllowed: true,
       }),
     );
 
@@ -245,22 +257,22 @@ describe("FloatingButton recording triggers", () => {
     [
       {
         state: "recording",
-        button: "Dismiss recording",
+        button: "widget.controls.cancel",
         expected: "dismiss",
       },
       {
         state: "starting",
-        button: "Dismiss recording",
+        button: "widget.controls.cancel",
         expected: "dismiss",
       },
       {
         state: "recording",
-        button: "Stop recording and transcribe",
+        button: "widget.controls.finish",
         expected: "stop",
       },
       {
         state: "starting",
-        button: "Stop recording and transcribe",
+        button: "widget.controls.finish",
         expected: "stop",
       },
     ].flatMap((test) =>
@@ -288,6 +300,7 @@ describe("FloatingButton recording triggers", () => {
           startRecording,
           stopRecording,
           dismissRecording,
+          hintAllowed: true,
         }),
       );
 

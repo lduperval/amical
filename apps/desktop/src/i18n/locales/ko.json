@@ -21,13 +21,17 @@
     "settings": "설정",
     "checkForUpdates": "업데이트 확인...",
     "openAllDevTools": "모든 개발자 도구 열기",
-    "learnMore": "자세히 알아보기",
+    "chooseLanguages": "언어 선택…",
+    "microphoneSettings": "마이크 설정…",
     "speech": "말하기",
     "version": "버전 {{version}}"
   },
   "tray": {
     "tooltip": "Amical",
-    "openConsole": "콘솔 열기",
+    "openConsole": "Amical 열기",
+    "copyLastTranscript": "마지막 받아쓰기 내용 복사",
+    "hideWidgetForHour": "위젯 1시간 숨기기",
+    "showWidget": "위젯 표시",
     "about": "정보",
     "quit": "종료"
   },
@@ -319,6 +323,13 @@
       "listening": "듣는 중…",
       "drafting": "작성 중…"
     },
+    "hint": {
+      "dictate": "{{keys}} 키를 누른 채 말하면 받아쓰기"
+    },
+    "controls": {
+      "cancel": "취소",
+      "finish": "완료"
+    },
     "notifications": {
       "discordAlt": "Discord",
       "copyErrorId": "오류 ID 복사",
@@ -337,11 +348,13 @@
         "viewUsage": "사용량 보기",
         "viewHistory": "기록 보기",
         "settings": "설정",
+        "dictationSettings": "받아쓰기 설정",
         "aiModels": "AI 모델",
         "configureMicrophone": "마이크 설정",
         "upgradePlan": "요금제 업그레이드",
         "undo": "실행 취소",
-        "view": "보기"
+        "view": "보기",
+        "copy": "복사"
       },
       "type": {
         "noAudio": {
@@ -362,6 +375,14 @@
         },
         "vocabularyLearned": {
           "title": "{{terms}}을(를) 사용자 사전에 추가했습니다"
+        },
+        "pasteMissed": {
+          "title": "붙여넣지 못했습니다",
+          "description": "받아쓰기 내용이 저장되었습니다. 복사해서 텍스트 필드에 붙여넣으세요."
+        },
+        "bluetoothMic": {
+          "title": "블루투스 마이크 사용 중",
+          "description": "블루투스 마이크는 정확도가 떨어지고 지연이 생길 수 있습니다. 내장 마이크나 유선 마이크가 더 좋습니다."
         }
       },
       "errorCode": {
@@ -416,6 +437,10 @@
         "localTranscriptionUnsupported": {
           "title": "기기 내 음성 인식을 사용할 수 없음",
           "description": "기기에서 실행하는 모델은 macOS 15 이상이 필요합니다. Amical Cloud로 전환하세요."
+        },
+        "draftRequiresLanguageModel": {
+          "title": "초안 기능에는 언어 모델이 필요합니다",
+          "description": "초안을 사용하려면 Amical Cloud로 전환하거나 받아쓰기 설정에서 문장 정리 모델을 선택하세요."
         }
       }
     }
@@ -626,10 +651,6 @@
       "description": "고급 설정 옵션 및 실험적 기능",
       "cardTitle": "고급 설정",
       "cardDescription": "고급 설정 옵션",
-      "preloadModel": {
-        "label": "Whisper 모델 미리 불러오기",
-        "description": "음성 인식을 더 빠르게 시작할 수 있도록 앱 실행 시 AI 모델을 미리 불러옵니다"
-      },
       "preserveClipboard": {
         "label": "클립보드 내용 유지",
         "description": "받아쓴 내용을 붙여넣은 후, 이전에 클립보드에 있던 내용을 복원합니다."
@@ -805,6 +826,7 @@
         "downloadFailed": "오디오 파일 다운로드에 실패했습니다",
         "loadAudioFailed": "오디오 파일을 불러오지 못했습니다",
         "copied": "클립보드에 복사되었습니다",
+        "copiedWithPasteTip": "복사되었습니다. {{shortcut}} 키를 누르면 어느 앱에서든 마지막 받아쓰기 내용을 붙여넣을 수 있습니다.",
         "retrySuccess": "음성을 다시 인식했습니다",
         "retryFailed": "음성 인식 재시도에 실패했습니다",
         "reportSuccess": "신고가 성공적으로 제출되었습니다. 의견 주셔서 감사합니다!",
@@ -870,24 +892,29 @@
         "label": "문장 정리",
         "badge": "알파",
         "description": "받아쓴 내용에 문장 부호를 넣고 문장 구조를 정리합니다.",
-        "cloudOptionLabel": "Amical Cloud (Amical)",
+        "cloudOptionLabel": "Amical Cloud",
         "disabledTooltip": "문장 정리 기능을 사용하려면 언어 모델을 동기화하거나 Amical Cloud 음성 인식을 선택하세요.",
         "disabledReason": {
           "cloudAndSignIn": "Amical Cloud 음성 인식 및 로그인이 필요합니다",
           "cloud": "Amical Cloud 음성 인식이 필요합니다",
-          "signIn": "로그인이 필요합니다"
+          "signIn": "로그인이 필요합니다",
+          "notDownloaded": "다운로드되지 않았습니다. AI 모델 › 언어에서 다운로드하세요."
         },
         "manageLanguageModels": "언어 모델 관리",
         "modelLabel": "문장 정리 모델",
         "modelDescription": "받아쓴 문장을 정리할 모델을 선택하세요.",
         "modelPlaceholder": "모델 선택...",
+        "localGroup": "이 컴퓨터",
         "requiresCloudSpeech": "Amical Cloud 음성 인식이 필요합니다.",
         "switchSpeechModel": "음성 모델 전환",
         "signInCloud": "Amical Cloud의 문장 정리 기능을 사용하려면 로그인하세요.",
         "signIn": "로그인",
-        "cloudReady": "Amical Cloud의 문장 정리 기능을 사용 중입니다.",
+        "cloudReadyFallback": "Amical Cloud의 문장 정리 기능을 사용 중입니다. 음성 모델을 변경하면 문장 정리에 다음 모델을 사용합니다: {{model}}",
+        "cloudReadyNoFallback": "Amical Cloud의 문장 정리 기능을 사용 중입니다. 음성 모델을 변경하면 다른 문장 정리 모델을 선택하세요.",
         "noLanguageModels": "사용 가능한 언어 모델이 없어 문장 정리 기능을 사용할 수 없습니다.",
+        "noFormattingModel": "문장 정리 모델을 선택해야 문장 정리 기능을 사용할 수 있습니다.",
         "syncLanguageModels": "언어 모델 동기화",
+        "downloadLocalModel": "로컬 모델 다운로드",
         "toast": {
           "saveFailed": "문장 정리 설정 저장에 실패했습니다. 다시 시도해 주세요.",
           "loginInBrowser": "브라우저에서 로그인을 완료하세요",
@@ -903,7 +930,8 @@
         "handsFreeUpdated": "핸즈프리 모드 단축키가 업데이트되었습니다",
         "pasteLastTranscriptUpdated": "마지막 받아쓰기 내용 붙여넣기 단축키가 변경되었습니다",
         "newNoteUpdated": "새 메모 단축키가 업데이트되었습니다",
-        "draftModeUpdated": "초안 단축키가 업데이트되었습니다"
+        "draftModeUpdated": "초안 단축키가 업데이트되었습니다",
+        "reset": "단축키를 기본값으로 재설정했습니다"
       },
       "pushToTalk": {
         "label": "누르며 말하기",
@@ -950,6 +978,15 @@
         "clear": "단축키 지우기",
         "cancel": "편집 취소",
         "add": "단축키 추가"
+      },
+      "reset": {
+        "button": "기본값으로 재설정",
+        "dialog": {
+          "title": "모든 단축키를 재설정할까요?",
+          "description": "모든 단축키가 기본값으로 바뀝니다.",
+          "confirm": "재설정",
+          "cancel": "취소"
+        }
       }
     },
     "notes": {
@@ -1122,29 +1159,8 @@
         "embedding": "임베딩"
       },
       "modelTypes": {
-        "speech": "음성",
         "language": "언어",
         "embedding": "임베딩"
-      },
-      "defaultModels": {
-        "default": "기본 모델",
-        "speech": "기본 음성 모델",
-        "language": "기본 언어 모델",
-        "embedding": "기본 임베딩 모델"
-      },
-      "defaultModel": {
-        "toast": {
-          "updated": "기본 {{modelType}} 모델이 업데이트되었습니다!",
-          "updateFailed": "기본 {{modelType}} 모델 설정에 실패했습니다. 다시 시도해 주세요."
-        },
-        "loading": "불러오는 중...",
-        "placeholder": "모델 선택..."
-      },
-      "changeDefaultDialog": {
-        "title": "기본 모델 변경",
-        "description": "기본 {{modelType}} 모델을 \"{{modelName}}\" 모델로 변경하시겠습니까?",
-        "cancel": "취소",
-        "confirm": "기본값 변경"
       },
       "providers": {
         "openRouter": "OpenRouter",
@@ -1189,13 +1205,8 @@
         "title": "동기화된 모델",
         "toast": {
           "removed": "모델이 성공적으로 제거되었습니다!",
-          "removeFailed": "모델 제거에 실패했습니다. 다시 시도해 주세요.",
-          "defaultLanguageUpdated": "기본 언어 모델이 업데이트되었습니다!",
-          "defaultLanguageFailed": "기본 언어 모델 설정에 실패했습니다. 다시 시도해 주세요.",
-          "defaultEmbeddingUpdated": "기본 임베딩 모델이 업데이트되었습니다!",
-          "defaultEmbeddingFailed": "기본 임베딩 모델 설정에 실패했습니다. 다시 시도해 주세요."
+          "removeFailed": "모델 제거에 실패했습니다. 다시 시도해 주세요."
         },
-        "errorDefaultRemove": "이 모델을 제거하기 전에 다른 모델을 기본값으로 선택해 주세요.",
         "empty": {
           "title": "아직 동기화된 모델이 없습니다.",
           "description": "모델 제공 서비스에 연결하고 모델을 동기화하면 여기에 표시됩니다."
@@ -1207,8 +1218,6 @@
           "context": "컨텍스트",
           "actions": "작업",
           "unknown": "알 수 없음",
-          "currentDefault": "현재 기본 모델",
-          "setDefault": "기본 모델로 설정",
           "remove": "모델 제거"
         },
         "deleteDialog": {
@@ -1216,10 +1225,6 @@
           "description": "동기화된 모델 목록에서 \"{{modelName}}\" 모델을 제거하시겠습니까? 이 작업은 되돌릴 수 없습니다.",
           "cancel": "취소",
           "confirm": "모델 제거"
-        },
-        "errorDialog": {
-          "title": "모델을 제거할 수 없습니다",
-          "confirm": "확인"
         }
       },
       "syncDialog": {
@@ -1260,6 +1265,7 @@
         },
         "actions": {
           "downloadTitle": "클릭하여 다운로드",
+          "downloadAria": "{{modelName}} 다운로드",
           "cancelDownloadTitle": "클릭하여 다운로드 취소",
           "cancelDownloadAria": "{{modelName}} 다운로드 취소",
           "deleteTitle": "클릭하여 모델 삭제",
@@ -1290,6 +1296,38 @@
           "loginStartFailed": "로그인 시작에 실패했습니다",
           "downloadFailed": "다운로드 실패: {{message}}",
           "loginSuccess": "로그인 성공!"
+        },
+        "loadAtStartup": {
+          "label": "시작 시 음성 모델 불러오기",
+          "description": "Amical을 시작할 때 로컬 음성 모델을 불러와 음성 인식을 더 빠르게 시작합니다."
+        }
+      },
+      "language": {
+        "tabs": {
+          "local": "로컬",
+          "providers": "제공업체"
+        },
+        "formattingModel": {
+          "description": "여기에서 모델을 추가하세요. 사용할 모델은 받아쓰기 › 문장 정리에서 선택합니다.",
+          "change": "변경",
+          "none": "없음"
+        },
+        "local": {
+          "description": "모델을 다운로드하면 이 컴퓨터에서 받아쓴 내용을 정리할 수 있습니다.",
+          "table": {
+            "quality": "품질"
+          },
+          "footnote": "서식 정리에 사용됩니다. 사용 중에는 약 3GB의 여유 메모리가 필요합니다.",
+          "keepInMemory": {
+            "label": "메모리에 유지",
+            "description": "모델을 해제하면 메모리가 확보됩니다. 받아쓰기를 시작하면 모델을 다시 불러옵니다.",
+            "options": {
+              "always": "항상 유지 (시작 시 불러오기)",
+              "minutes10": "10분 후 해제",
+              "minutes30": "30분 후 해제",
+              "hour1": "1시간 후 해제"
+            }
+          }
         }
       }
     }

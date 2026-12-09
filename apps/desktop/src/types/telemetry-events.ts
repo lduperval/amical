@@ -93,19 +93,22 @@ export interface OnboardingAbandonedEvent {
 }
 
 // ============================================================================
-// Native Helper Events
+// System Info Events
 // ============================================================================
 
 /**
- * Fired when the native helper process crashes
+ * Fired when the system info is not in within the time limit. Values that
+ * come later are still used.
  */
-export interface NativeHelperCrashedEvent {
-  helper_name: string;
-  exit_code: number | null;
-  signal: string | null;
-  restart_attempt: number;
-  max_restarts: number;
-  will_restart: boolean;
+export interface SystemInfoTimeoutEvent {
+  timeout_ms: number;
+}
+
+/**
+ * Fired when the system info collection finished, but took long.
+ */
+export interface SystemInfoSlowEvent {
+  duration_ms: number;
 }
 
 // ============================================================================
@@ -171,6 +174,8 @@ export const widgetNotificationShownSchema = z.object({
     "recording_duration_warning",
     "recording_auto_stopped",
     "vocabulary_learned",
+    "paste_missed",
+    "bluetooth_mic",
   ]),
   error_code: z
     .enum(Object.values(ErrorCodes) as [ErrorCode, ...ErrorCode[]])

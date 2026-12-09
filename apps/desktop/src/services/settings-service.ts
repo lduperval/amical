@@ -14,6 +14,7 @@ import {
   updateSettingsSection,
   getAppSettings,
   updateAppSettings,
+  getDefaultShortcuts,
 } from "../db/app-settings";
 import type { AppSettingsData } from "../db/schema";
 import {
@@ -22,12 +23,35 @@ import {
 } from "../utils/provider-utils";
 import { DEFAULT_HISTORY_RETENTION_PERIOD } from "../constants/history-retention";
 import { isWindows } from "../utils/platform";
+import type { MicrophonePriorityEntry } from "../utils/audio-devices";
+import { oneCodePerLanguage } from "../constants/languages";
 import { logger } from "../main/logger";
 import { SILENT_START_ARG } from "../main/launch-options";
 import type {
   ShortcutBindings,
   ShortcutsConfig,
 } from "../utils/shortcut-validation";
+
+type DictationSettings = NonNullable<AppSettingsData["dictation"]>;
+
+const MAX_REMEMBERED_LANGUAGES = 10;
+
+/**
+ * The languages the menus list: `used` plus the active ones, one code per
+ * spoken language, oldest first. Over the cap, the oldest inactive codes go;
+ * active codes always stay.
+ */
+function rememberLanguages(used: string[], active: string[]): string[] {
+  const merged = oneCodePerLanguage([...used, ...active]);
+  let excess = merged.length - MAX_REMEMBERED_LANGUAGES;
+  return merged.filter((code) => {
+    if (excess > 0 && !active.includes(code)) {
+      excess--;
+      return false;
+    }
+    return true;
+  });
+}
 
 function assignedShortcutBindings(
   bindings: ShortcutBindings,
@@ -177,6 +201,7 @@ export class SettingsService extends EventEmitter {
    */
   async setFormatterConfig(config: FormatterConfig): Promise<void> {
     await updateSettingsSection("formatterConfig", config);
+    this.emit("formatter-config-changed", config);
   }
 
   /**
@@ -232,6 +257,7 @@ export class SettingsService extends EventEmitter {
     transcriptionSettings: AppSettingsData["transcription"],
   ): Promise<void> {
     await updateSettingsSection("transcription", transcriptionSettings);
+    this.emit("transcription-settings-changed", transcriptionSettings);
   }
 
   /**
@@ -255,6 +281,43 @@ export class SettingsService extends EventEmitter {
   }
 
   /**
+   * Set the ordered microphone fallback chain (index 0 = highest priority).
+   */
+  async setMicrophonePriority(
+    priority: MicrophonePriorityEntry[],
+  ): Promise<void> {
+    const currentSettings = await this.getRecordingSettings();
+    await this.setRecordingSettings({
+      // Defaults match the canonical recording settings (app-settings.ts);
+      // only used to backfill required fields on a first-ever write.
+      defaultFormat: "wav",
+      sampleRate: 16000,
+      autoStopSilence: true,
+      silenceThreshold: 3,
+      maxRecordingDuration: 60,
+      ...currentSettings,
+      microphonePriority: priority,
+      // Any explicit chain write supersedes a pending legacy-heal value.
+      // TEMPORARY (v13 heal): remove with `pendingMicrophoneName` — see
+      // useHealPendingMicrophone.
+      pendingMicrophoneName: undefined,
+    });
+  }
+
+  /** How often the Bluetooth-mic tip has been shown on this device. */
+  async getBluetoothMicNoticeCount(): Promise<number> {
+    return (await getSettingsSection("notices"))?.bluetoothMicShownCount ?? 0;
+  }
+
+  async setBluetoothMicNoticeCount(count: number): Promise<void> {
+    const notices = await getSettingsSection("notices");
+    await updateSettingsSection("notices", {
+      ...notices,
+      bluetoothMicShownCount: count,
+    });
+  }
+
+  /**
    * Get dictation settings
    */
   async getDictationSettings(): Promise<
@@ -268,12 +331,72 @@ export class SettingsService extends EventEmitter {
   }
 
   /**
-   * Update dictation settings
+   * Update dictation settings from Settings or onboarding. A language removed
+   * here is also forgotten by the menus; languages switched off from a menu
+   * are not shown in Settings, so they stay remembered.
    */
   async setDictationSettings(
-    dictationSettings: AppSettingsData["dictation"],
+    dictationSettings: Pick<
+      DictationSettings,
+      "autoDetectEnabled" | "languages"
+    >,
+  ): Promise<void> {
+    const previous = await getSettingsSection("dictation");
+    const removed = (previous?.languages ?? []).filter(
+      (code) => !dictationSettings.languages.includes(code),
+    );
+    const used = (previous?.usedLanguages ?? previous?.languages ?? []).filter(
+      (code) => !removed.includes(code),
+    );
+    await this.writeDictationSettings({
+      ...dictationSettings,
+      usedLanguages: rememberLanguages(used, dictationSettings.languages),
+    });
+  }
+
+  /**
+   * Switch one dictation language on or off from a menu. The language stays
+   * listed in the menus. Switching off the last language turns auto-detect
+   * on instead, so the list never becomes empty.
+   */
+  async toggleDictationLanguage(code: string): Promise<void> {
+    const current = await this.getDictationSettings();
+    let { autoDetectEnabled, languages } = current;
+    if (languages.includes(code)) {
+      if (languages.length === 1) {
+        autoDetectEnabled = true;
+      } else {
+        languages = languages.filter((language) => language !== code);
+      }
+    } else {
+      if (languages.length === 0) {
+        autoDetectEnabled = false;
+      }
+      languages = oneCodePerLanguage([...languages, code]);
+    }
+    await this.writeDictationSettings({
+      autoDetectEnabled,
+      languages,
+      usedLanguages: rememberLanguages(
+        current.usedLanguages ?? current.languages,
+        languages,
+      ),
+    });
+  }
+
+  /**
+   * Turn auto-detect on or off from a menu. The language list is kept.
+   */
+  async setDictationAutoDetect(autoDetectEnabled: boolean): Promise<void> {
+    const current = await this.getDictationSettings();
+    await this.writeDictationSettings({ ...current, autoDetectEnabled });
+  }
+
+  private async writeDictationSettings(
+    dictationSettings: DictationSettings,
   ): Promise<void> {
     await updateSettingsSection("dictation", dictationSettings);
+    this.emit("dictation-settings-changed", dictationSettings);
   }
 
   /**
@@ -337,6 +460,16 @@ export class SettingsService extends EventEmitter {
       draftMode: normalized.draftMode.length ? normalized.draftMode : undefined,
     };
     await updateSettingsSection("shortcuts", dataToStore);
+    this.emit("shortcuts-changed", normalized);
+  }
+
+  /**
+   * Replace every shortcut with the platform defaults and return them.
+   */
+  async resetShortcuts(): Promise<ShortcutsConfig> {
+    const defaults = getDefaultShortcuts();
+    await this.setShortcuts(defaults);
+    return defaults;
   }
 
   /**
@@ -447,25 +580,6 @@ export class SettingsService extends EventEmitter {
     await this.setModelProvidersConfig({
       ...currentConfig,
       defaultSpeechModel: modelId,
-    });
-  }
-
-  /**
-   * Get default language model
-   */
-  async getDefaultLanguageModel(): Promise<string | undefined> {
-    const config = await this.getModelProvidersConfig();
-    return config?.defaultLanguageModel;
-  }
-
-  /**
-   * Set default language model
-   */
-  async setDefaultLanguageModel(modelId: string | undefined): Promise<void> {
-    const currentConfig = await this.getModelProvidersConfig();
-    await this.setModelProvidersConfig({
-      ...currentConfig,
-      defaultLanguageModel: modelId,
     });
   }
 

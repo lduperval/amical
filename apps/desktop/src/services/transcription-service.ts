@@ -3,6 +3,7 @@ import {
   TranscriptionEngine,
 } from "../pipeline/core/pipeline-types";
 import { WhisperProvider } from "../pipeline/providers/transcription/whisper-provider";
+import { LocalLlamaEngine } from "../pipeline/providers/formatting/local-llama-engine";
 import { AmicalCloudProvider } from "../pipeline/providers/transcription/amical-cloud-provider";
 import { ModelService } from "../services/model-service";
 import { SettingsService } from "../services/settings-service";
@@ -11,10 +12,15 @@ import type { AuthService } from "./auth-service";
 import type { NativeBridge } from "./platform/native-bridge-service";
 import type { OnboardingService } from "./onboarding-service";
 import { logger } from "../main/logger";
+import { reportWorkerFailure } from "../main/telemetry/worker-failure";
+import type { WorkerFailureHandler } from "../pipeline/utils/simple-fork-wrapper";
 import { VADService } from "./vad-service";
 import { Mutex } from "async-mutex";
 import { dialog } from "electron";
-import { AVAILABLE_MODELS } from "../constants/models";
+import {
+  AVAILABLE_MODELS,
+  DEFAULT_LOCAL_LANGUAGE_MODEL_UNLOAD_MINUTES,
+} from "../constants/models";
 import { isAmicalCloudSelectionValue } from "../utils/model-selection";
 import { Cause, Effect, Exit, Layer } from "effect";
 import {
@@ -37,6 +43,10 @@ import type {
 import { loadDictationContext } from "./transcription/load-dictation-context";
 import {
   accumulateTranscriptionResult,
+  findLocalFormattingModel,
+  formattingProviderFactory,
+  type FormattingProviderFactory,
+  hasDraftLanguageModel,
   mergeDetectedLanguage,
   prepareTranscriptText,
 } from "./transcription/prepare-transcript-text";
@@ -49,6 +59,7 @@ import {
   isDictationError,
   tagOf,
   toDependencyFailure,
+  WorkerCrashed,
   type DictationError,
 } from "../types/errors";
 import {
@@ -143,12 +154,20 @@ export type ResolvedStreamingSession = {
   };
 };
 
+// Settings that decide whether the local formatting model should be loaded.
+const LOCAL_LANGUAGE_MODEL_SETTING_EVENTS = [
+  "formatter-config-changed",
+  "transcription-settings-changed",
+] as const;
+
 /**
  * Service for audio transcription and optional formatting
  */
 export class TranscriptionService {
   private whisperEngine: WhisperProvider;
   private cloudEngine: AmicalCloudProvider;
+  private localLlama: LocalLlamaEngine;
+  private readonly createFormattingProvider: FormattingProviderFactory;
   private activeLiveSession: LiveTranscriptionSession | null = null;
   private historyRetryInProgress = false;
   private vadService: VADService | null;
@@ -173,7 +192,15 @@ export class TranscriptionService {
     private nativeBridge: NativeBridge | null,
     private onboardingService: OnboardingService | null,
   ) {
-    this.whisperEngine = new WhisperProvider(modelService);
+    const onWorkerFailure: WorkerFailureHandler = (failure, log) =>
+      reportWorkerFailure(telemetryService, failure, log);
+    this.whisperEngine = new WhisperProvider(modelService, onWorkerFailure);
+    // Never unloads during a recording or a history retry.
+    this.localLlama = new LocalLlamaEngine(
+      () => this.activeLiveSession !== null || this.historyRetryInProgress,
+      onWorkerFailure,
+    );
+    this.createFormattingProvider = formattingProviderFactory(this.localLlama);
     this.cloudEngine = new AmicalCloudProvider(
       authService,
       telemetryService,
@@ -190,12 +217,62 @@ export class TranscriptionService {
 
   /**
    * Warm the active provider in advance of a session so first-chunk latency
-   * doesn't include model load (whisper) or token refresh (cloud).
-   * Idempotent and cheap when already warm. Safe to fire-and-forget.
+   * doesn't include model load (whisper) or token refresh (cloud). Also
+   * starts loading a local formatting model (not awaited). Idempotent and
+   * cheap when already warm. Safe to fire-and-forget.
    */
   async warmupActiveProvider(): Promise<void> {
+    // Not awaited: the local formatting model loads in its own worker while
+    // the user speaks, and must not delay or lengthen the provider warmup.
+    void this.prewarmLocalFormatter();
     const engine = await this.selectEngine();
     await engine.warmup?.();
+  }
+
+  /**
+   * Bring the local language model in line with the settings: apply the
+   * unload setting, free the model when formatting no longer uses it, and
+   * load it now when it is kept loaded ("always", which also covers startup).
+   * Runs at startup and whenever a setting it depends on changes.
+   */
+  private readonly applyLocalLanguageModelLoading = async (): Promise<void> => {
+    try {
+      const minutes =
+        (await this.settingsService.getTranscriptionSettings())
+          ?.localLanguageModelUnloadMinutes ??
+        DEFAULT_LOCAL_LANGUAGE_MODEL_UNLOAD_MINUTES;
+      this.localLlama.setIdleUnloadMinutes(minutes);
+      const model = await findLocalFormattingModel({
+        settingsService: this.settingsService,
+        modelService: this.modelService,
+      });
+      if (!model) {
+        await this.localLlama.release();
+      } else if (minutes === 0) {
+        await this.localLlama.prewarm(model);
+      }
+    } catch (error) {
+      logger.transcription.warn(
+        "Failed to apply local language model loading",
+        { error },
+      );
+    }
+  };
+
+  private async prewarmLocalFormatter(): Promise<void> {
+    try {
+      const model = await findLocalFormattingModel({
+        settingsService: this.settingsService,
+        modelService: this.modelService,
+      });
+      if (model) {
+        await this.localLlama.prewarm(model);
+      }
+    } catch (error) {
+      logger.transcription.warn("Local formatting model prewarm failed", {
+        error,
+      });
+    }
   }
 
   beginStreamingSession(
@@ -263,6 +340,15 @@ export class TranscriptionService {
   /** Live recording admission gate: history retry holds the engines. */
   isHistoryRetryInProgress(): boolean {
     return this.historyRetryInProgress;
+  }
+
+  /** Whether a language model can write a Draft without Amical Cloud. */
+  hasDraftLanguageModel(): Promise<boolean> {
+    return hasDraftLanguageModel({
+      settingsService: this.settingsService,
+      modelService: this.modelService,
+      createFormattingProvider: this.createFormattingProvider,
+    });
   }
 
   private buildTranscribeContextForSession(
@@ -376,11 +462,9 @@ export class TranscriptionService {
   }
 
   /**
-   * The service's layer. Non-fatal by design: a failed init leaves the tag
-   * null and boot continues — verbatim from the old container, including the
-   * telemetry capture and log lines. The dispose() release registers on the
-   * app scope only for the non-null case, so a failed init gets no
-   * finalizer, matching the old container. Composed into AppLive by
+   * The service's layer. initialize() catches its risky part (the speech
+   * model preload), so the service always exists; the dispose() release
+   * registers before initialize() runs. Composed into AppLive by
    * src/main/runtime/layers.ts.
    */
   static readonly Live: Layer.Layer<
@@ -405,47 +489,27 @@ export class TranscriptionService {
       const nativeBridge = yield* NativeBridgeTag;
       const onboardingService = yield* OnboardingServiceTag;
       const appScope = yield* AppScopeTag;
-      const service = yield* step(async () => {
-        try {
-          const transcriptionService = new TranscriptionService(
-            modelService,
-            vadService,
-            settingsService,
-            telemetryService,
-            authService,
-            nativeBridge,
-            onboardingService,
-          );
-          await transcriptionService.initialize();
-          logger.transcription.info("Transcription Service initialized", {
-            client: "Pipeline with Whisper",
-          });
-          up("transcriptionService");
-          return transcriptionService;
-        } catch (error) {
-          telemetryService.captureException(error, {
-            source: "service_manager",
-            stage: "initialize_ai_services",
-          });
-          logger.transcription.error(
-            "Error initializing Transcription Service:",
-            error,
-          );
-          logger.transcription.warn(
-            "Transcription will not work until configuration is fixed",
-          );
-          return null;
-        }
+      const service = new TranscriptionService(
+        modelService,
+        vadService,
+        settingsService,
+        telemetryService,
+        authService,
+        nativeBridge,
+        onboardingService,
+      );
+      // dispose() kills the Whisper fork and the cloud engine runtime.
+      yield* addRelease(
+        appScope,
+        "Disposing transcription service...",
+        "transcriptionService",
+        () => service.dispose(),
+      );
+      yield* step(() => service.initialize());
+      logger.transcription.info("Transcription Service initialized", {
+        client: "Pipeline with Whisper",
       });
-      if (service) {
-        // dispose() kills the Whisper fork and the cloud engine runtime.
-        yield* addRelease(
-          appScope,
-          "Disposing transcription service...",
-          "transcriptionService",
-          () => service.dispose(),
-        );
-      }
+      up("transcriptionService");
       return service;
     }),
   );
@@ -476,6 +540,12 @@ export class TranscriptionService {
   }
 
   private async initialize(): Promise<void> {
+    // Not awaited: a kept-loaded local language model loads in its own worker.
+    void this.applyLocalLanguageModelLoading();
+    for (const event of LOCAL_LANGUAGE_MODEL_SETTING_EVENTS) {
+      this.settingsService.on(event, this.applyLocalLanguageModelLoading);
+    }
+
     // Check if the selected model is a cloud model
     const selectedModelId = await this.modelService.getSelectedModel();
     const model = selectedModelId
@@ -485,23 +555,37 @@ export class TranscriptionService {
 
     // Only preload for local models
     if (!isCloudModel) {
-      // Check if we should preload Whisper model
+      // Check if we should preload the speech model
       const transcriptionSettings =
         await this.settingsService.getTranscriptionSettings();
-      const shouldPreload =
-        transcriptionSettings?.preloadWhisperModel !== false; // Default to true
+      const shouldPreload = transcriptionSettings?.preloadSpeechModel !== false; // Default to true
 
       if (shouldPreload) {
         // Check if models are available for preloading
         const hasModels = await this.isModelAvailable();
         if (hasModels) {
-          logger.transcription.info("Preloading Whisper model...");
-          await this.preloadWhisperModel();
-          this.modelWasPreloaded = true;
-          logger.transcription.info("Whisper model preloaded successfully");
+          logger.transcription.info("Preloading speech model...");
+          try {
+            await this.whisperEngine.preloadModel();
+            this.modelWasPreloaded = true;
+            logger.transcription.info("Speech model preloaded successfully");
+          } catch (error) {
+            // Not fatal: the first dictation loads the model again. A worker
+            // crash is already reported with its reason (LocalWorkerFailed).
+            logger.transcription.error(
+              "Failed to preload speech model:",
+              error,
+            );
+            if (!(error instanceof WorkerCrashed)) {
+              this.telemetryService.captureException(error, {
+                source: "transcription_service",
+                stage: "preload_speech_model",
+              });
+            }
+          }
         } else {
           logger.transcription.info(
-            "Whisper model preloading skipped - no models available",
+            "Speech model preloading skipped - no models available",
           );
           setTimeout(async () => {
             const onboardingCheck =
@@ -519,7 +603,7 @@ export class TranscriptionService {
           }, 2000); // Delay to ensure windows are ready
         }
       } else {
-        logger.transcription.info("Whisper model preloading disabled");
+        logger.transcription.info("Speech model preloading disabled");
       }
     } else {
       // Cloud model selected: warm auth so the first dictation's first chunk
@@ -535,20 +619,6 @@ export class TranscriptionService {
     }
 
     logger.transcription.info("Transcription service initialized");
-  }
-
-  /**
-   * Preload Whisper model into memory
-   */
-  async preloadWhisperModel(): Promise<void> {
-    try {
-      // This will trigger the model initialization in WhisperProvider
-      await this.whisperEngine.preloadModel();
-      logger.transcription.info("Whisper model preloaded successfully");
-    } catch (error) {
-      logger.transcription.error("Failed to preload Whisper model:", error);
-      throw error;
-    }
   }
 
   /**
@@ -589,17 +659,17 @@ export class TranscriptionService {
           const transcriptionSettings =
             await this.settingsService.getTranscriptionSettings();
           const shouldPreload =
-            transcriptionSettings?.preloadWhisperModel !== false;
+            transcriptionSettings?.preloadSpeechModel !== false;
 
           if (shouldPreload) {
             const hasModels = await this.isModelAvailable();
             if (hasModels) {
               logger.transcription.info(
-                "Loading Whisper model after model change...",
+                "Loading speech model after model change...",
               );
               await this.whisperEngine.preloadModel();
               this.modelWasPreloaded = true;
-              logger.transcription.info("Whisper model loaded successfully");
+              logger.transcription.info("Speech model loaded successfully");
             } else {
               logger.transcription.info("No models available to preload");
             }
@@ -1110,6 +1180,7 @@ export class TranscriptionService {
             {
               settingsService: service.settingsService,
               modelService: service.modelService,
+              createFormattingProvider: service.createFormattingProvider,
             },
           ),
         catch: toDependencyFailure,
@@ -1118,9 +1189,12 @@ export class TranscriptionService {
 
       let activitySkillInputs: DictationSkill[] | null =
         formatterConfig?.enabled ? [] : null;
+      // A Draft records the instruct skill, also when a local or own-key
+      // language model wrote it.
       if (
-        usedCloudProvider &&
-        (session.context.isInstruct || shouldUseCloudFormatting)
+        session.context.isInstruct
+          ? usedCloudProvider || prepared.formattingUsed
+          : usedCloudProvider && shouldUseCloudFormatting
       ) {
         activitySkillInputs = yield* Effect.tryPromise({
           try: () =>
@@ -1187,6 +1261,7 @@ export class TranscriptionService {
         settingsService: this.settingsService,
         modelService: this.modelService,
         telemetryService: this.telemetryService,
+        createFormattingProvider: this.createFormattingProvider,
         processVadFrames: (frames) => this.processHistoryVadFrames(frames),
         engineForSelectedModel: (selectedModelId) =>
           this.engineForSelectedModel(selectedModelId),
@@ -1228,6 +1303,14 @@ export class TranscriptionService {
   }
 
   /**
+   * Stop the local language model worker, for example before its model file
+   * is deleted (Windows cannot delete a file another process has open).
+   */
+  async releaseLocalLanguageModel(): Promise<void> {
+    await this.localLlama.release();
+  }
+
+  /**
    * Cleanup method
    */
   async dispose(): Promise<void> {
@@ -1236,8 +1319,12 @@ export class TranscriptionService {
       liveSession.requestAbort();
       this.retireLiveSession(liveSession);
     }
+    for (const event of LOCAL_LANGUAGE_MODEL_SETTING_EVENTS) {
+      this.settingsService.off(event, this.applyLocalLanguageModelLoading);
+    }
     await this.whisperEngine.dispose();
     await this.cloudEngine.dispose();
+    await this.localLlama.dispose();
     // VAD service is managed by ServiceManager
     logger.transcription.info("Transcription service disposed");
   }

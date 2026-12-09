@@ -21,13 +21,17 @@
     "settings": "設定",
     "checkForUpdates": "檢查更新...",
     "openAllDevTools": "開啟所有開發者工具",
-    "learnMore": "了解更多",
+    "chooseLanguages": "選擇語言…",
+    "microphoneSettings": "麥克風設定…",
     "speech": "語音",
     "version": "版本 {{version}}"
   },
   "tray": {
     "tooltip": "Amical",
-    "openConsole": "開啟主控台",
+    "openConsole": "開啟 Amical",
+    "copyLastTranscript": "複製最後的轉錄",
+    "hideWidgetForHour": "隱藏小工具 1 小時",
+    "showWidget": "顯示小工具",
     "about": "關於",
     "quit": "結束"
   },
@@ -319,6 +323,13 @@
       "listening": "聆聽中…",
       "drafting": "草擬中…"
     },
+    "hint": {
+      "dictate": "按住 {{keys}} 開始聽寫"
+    },
+    "controls": {
+      "cancel": "取消",
+      "finish": "完成"
+    },
     "notifications": {
       "discordAlt": "Discord",
       "copyErrorId": "複製錯誤 ID",
@@ -337,11 +348,13 @@
         "viewUsage": "查看使用量",
         "viewHistory": "查看歷史紀錄",
         "settings": "設定",
+        "dictationSettings": "聽寫設定",
         "aiModels": "AI 模型",
         "configureMicrophone": "設定麥克風",
         "upgradePlan": "升級方案",
         "undo": "復原",
-        "view": "檢視"
+        "view": "檢視",
+        "copy": "複製"
       },
       "type": {
         "noAudio": {
@@ -362,6 +375,14 @@
         },
         "vocabularyLearned": {
           "title": "已將 {{terms}} 加入您的字典"
+        },
+        "pasteMissed": {
+          "title": "無法貼上",
+          "description": "您的聽寫內容已儲存。請複製後貼到文字欄位。"
+        },
+        "bluetoothMic": {
+          "title": "正在使用藍牙麥克風",
+          "description": "藍牙麥克風可能會降低準確度並增加延遲。內建或有線麥克風的效果更好。"
         }
       },
       "errorCode": {
@@ -416,6 +437,10 @@
         "localTranscriptionUnsupported": {
           "title": "本機轉錄無法使用",
           "description": "裝置端模型需要 macOS 15 或更新版本。請切換至 Amical Cloud。"
+        },
+        "draftRequiresLanguageModel": {
+          "title": "草稿需要語言模型",
+          "description": "請切換至 Amical Cloud 或在聽寫設定中選擇格式化模型以使用草稿。"
         }
       }
     }
@@ -626,10 +651,6 @@
       "description": "進階設定與實驗性功能",
       "cardTitle": "進階設定",
       "cardDescription": "進階設定與管理選項",
-      "preloadModel": {
-        "label": "預載 Whisper 模型",
-        "description": "啟動時載入 AI 模型以獲得更快的轉錄速度"
-      },
       "preserveClipboard": {
         "label": "保留原有剪貼簿內容",
         "description": "貼上轉錄內容後，恢復先前在剪貼簿中的內容。"
@@ -805,6 +826,7 @@
         "downloadFailed": "無法下載音訊檔",
         "loadAudioFailed": "無法載入音訊檔",
         "copied": "已複製到剪貼簿",
+        "copiedWithPasteTip": "已複製。按 {{shortcut}} 即可在任何應用程式中貼上最後的轉錄。",
         "retrySuccess": "已成功重試轉錄",
         "retryFailed": "重試轉錄失敗",
         "reportSuccess": "回報提交成功，感謝您的回饋！",
@@ -870,24 +892,29 @@
         "label": "格式化",
         "badge": "Alpha 測試",
         "description": "為您的轉錄內容加入標點符號與結構。",
-        "cloudOptionLabel": "Amical Cloud (Amical)",
+        "cloudOptionLabel": "Amical Cloud",
         "disabledTooltip": "同步語言模型或選擇 Amical Cloud 轉錄以啟用格式化。",
         "disabledReason": {
           "cloudAndSignIn": "需要 Amical Cloud 轉錄並登入",
           "cloud": "需要 Amical Cloud 轉錄",
-          "signIn": "需要登入"
+          "signIn": "需要登入",
+          "notDownloaded": "尚未下載。請至 AI 模型 › 語言 下載。"
         },
         "manageLanguageModels": "管理語言模型",
         "modelLabel": "格式化模型",
         "modelDescription": "選擇用於格式化轉錄內容的模型。",
         "modelPlaceholder": "選擇一個模型...",
+        "localGroup": "在這台電腦上",
         "requiresCloudSpeech": "需要 Amical Cloud 轉錄。",
         "switchSpeechModel": "切換語音模型",
         "signInCloud": "登入以使用 Amical Cloud 格式化。",
         "signIn": "登入",
-        "cloudReady": "正在使用 Amical Cloud 格式化。",
+        "cloudReadyFallback": "正在使用 Amical Cloud 格式化。若變更語音模型，格式化將改用 {{model}}。",
+        "cloudReadyNoFallback": "正在使用 Amical Cloud 格式化。若變更語音模型，請選擇其他格式化模型。",
         "noLanguageModels": "缺少可用的語言模型，無法進行格式化。",
+        "noFormattingModel": "請選擇格式化模型，才能進行格式化。",
         "syncLanguageModels": "同步語言模型",
+        "downloadLocalModel": "下載本機模型",
         "toast": {
           "saveFailed": "無法儲存格式設定，請稍後再試。",
           "loginInBrowser": "請在瀏覽器中完成登入",
@@ -903,7 +930,8 @@
         "handsFreeUpdated": "免持模式快捷鍵已更新",
         "pasteLastTranscriptUpdated": "貼上最後一次轉錄內容的快捷鍵已更新",
         "newNoteUpdated": "建立新筆記的快捷鍵已更新",
-        "draftModeUpdated": "草稿快捷鍵已更新"
+        "draftModeUpdated": "草稿快捷鍵已更新",
+        "reset": "快捷鍵已重設為預設值"
       },
       "pushToTalk": {
         "label": "按住說話",
@@ -950,6 +978,15 @@
         "clear": "清除快捷鍵",
         "cancel": "取消編輯",
         "add": "新增快捷鍵"
+      },
+      "reset": {
+        "button": "重設為預設值",
+        "dialog": {
+          "title": "要重設所有快捷鍵嗎？",
+          "description": "這會將所有快捷鍵換成預設值。",
+          "confirm": "重設",
+          "cancel": "取消"
+        }
       }
     },
     "notes": {
@@ -1122,29 +1159,8 @@
         "embedding": "嵌入向量 (Embedding)"
       },
       "modelTypes": {
-        "speech": "語音",
         "language": "語言",
         "embedding": "嵌入向量 (Embedding)"
-      },
-      "defaultModels": {
-        "default": "預設模型",
-        "speech": "預設語音模型",
-        "language": "預設語言模型",
-        "embedding": "預設嵌入模型"
-      },
-      "defaultModel": {
-        "toast": {
-          "updated": "已更新預設 {{modelType}} 模型！",
-          "updateFailed": "設定預設 {{modelType}} 模型失敗。請稍後再試。"
-        },
-        "loading": "載入中...",
-        "placeholder": "選擇一個模型..."
-      },
-      "changeDefaultDialog": {
-        "title": "變更預設模型",
-        "description": "確定將「{{modelName}}」設為預設的 {{modelType}} 模型嗎？",
-        "cancel": "取消",
-        "confirm": "變更預設"
       },
       "providers": {
         "openRouter": "OpenRouter",
@@ -1189,13 +1205,8 @@
         "title": "已同步的模型",
         "toast": {
           "removed": "模型已成功移除！",
-          "removeFailed": "移除模型失敗，請再試一次。",
-          "defaultLanguageUpdated": "預設語言模型已更新！",
-          "defaultLanguageFailed": "設定預設語言模型失敗，請再試一次。",
-          "defaultEmbeddingUpdated": "預設嵌入模型已更新！",
-          "defaultEmbeddingFailed": "設定預設嵌入模型失敗，請再試一次。"
+          "removeFailed": "移除模型失敗，請再試一次。"
         },
-        "errorDefaultRemove": "請先選擇其他模型作為預設，再嘗試移除此模型。",
         "empty": {
           "title": "尚未同步模型。",
           "description": "連接提供者並同步模型後，模型就會顯示在這裡。"
@@ -1207,8 +1218,6 @@
           "context": "上下文範圍",
           "actions": "操作",
           "unknown": "未知",
-          "currentDefault": "目前的預設模型",
-          "setDefault": "設為預設模型",
           "remove": "移除模型"
         },
         "deleteDialog": {
@@ -1216,10 +1225,6 @@
           "description": "確定要從您的同步模型庫中移除「{{modelName}}」嗎？此操作無法撤銷。",
           "cancel": "取消",
           "confirm": "移除模型"
-        },
-        "errorDialog": {
-          "title": "無法移除該模型",
-          "confirm": "確認"
         }
       },
       "syncDialog": {
@@ -1260,6 +1265,7 @@
         },
         "actions": {
           "downloadTitle": "點擊下載",
+          "downloadAria": "下載 {{modelName}}",
           "cancelDownloadTitle": "點擊取消下載",
           "cancelDownloadAria": "取消下載 {{modelName}}",
           "deleteTitle": "點擊刪除模型",
@@ -1290,6 +1296,38 @@
           "loginStartFailed": "啟動登入程序時發生錯誤",
           "downloadFailed": "下載發生錯誤：{{message}}",
           "loginSuccess": "順利完成登入！"
+        },
+        "loadAtStartup": {
+          "label": "啟動時載入語音模型",
+          "description": "在 Amical 啟動時載入本機語音模型，以加快轉錄速度。"
+        }
+      },
+      "language": {
+        "tabs": {
+          "local": "本機",
+          "providers": "供應商"
+        },
+        "formattingModel": {
+          "description": "在此新增模型。請在 聽寫 › 格式化 中選擇要使用的模型。",
+          "change": "變更",
+          "none": "無"
+        },
+        "local": {
+          "description": "下載模型後，即可在這台電腦上格式化您的聽寫內容。",
+          "table": {
+            "quality": "品質"
+          },
+          "footnote": "用於格式化。使用時需要約 3 GB 的可用記憶體。",
+          "keepInMemory": {
+            "label": "保留在記憶體中",
+            "description": "卸載可釋放記憶體。開始聽寫時會重新載入模型。",
+            "options": {
+              "always": "一律保留（啟動時載入）",
+              "minutes10": "閒置 10 分鐘後卸載",
+              "minutes30": "閒置 30 分鐘後卸載",
+              "hour1": "閒置 1 小時後卸載"
+            }
+          }
         }
       }
     }

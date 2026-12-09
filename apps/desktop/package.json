@@ -1,6 +1,6 @@
 {
   "name": "@amical/desktop",
-  "version": "1.13.4",
+  "version": "1.14.0",
   "description": "Amical Desktop app",
   "main": ".vite/build/main.js",
   "productName": "Amical",
@@ -123,8 +123,11 @@
   "dependencies": {
     "@ai-sdk/openai": "^4.0.20",
     "@amical/api-contracts": "workspace:*",
+    "@amical/dictation-common-utils": "workspace:*",
     "@amical/eslint-config": "workspace:*",
+    "@amical/prompts": "workspace:*",
     "@amical/types": "workspace:*",
+    "@amical/llama-wrapper": "workspace:*",
     "@amical/whisper-wrapper": "workspace:*",
     "@base-ui/react": "^1.5.0",
     "@dnd-kit/core": "^6.3.1",

@@ -46,12 +46,17 @@ export default defineConfig(({ mode }) => {
             __dirname,
             "src/pipeline/providers/transcription/whisper-worker-fork.ts",
           ),
+          "llama-worker-fork": resolve(
+            __dirname,
+            "src/pipeline/providers/formatting/llama-worker-fork.ts",
+          ),
         },
         output: {
           entryFileNames: "[name].js",
         },
         external: [
           "@amical/whisper-wrapper",
+          "@amical/llama-wrapper",
           "better-sqlite3",
           "onnxruntime-node",
           /^node:/,
@@ -65,7 +70,12 @@ export default defineConfig(({ mode }) => {
       },
     },
     optimizeDeps: {
-      exclude: ["better-sqlite3", "@amical/whisper-wrapper", "drizzle-orm"],
+      exclude: [
+        "better-sqlite3",
+        "@amical/whisper-wrapper",
+        "@amical/llama-wrapper",
+        "drizzle-orm",
+      ],
     },
   };
 });

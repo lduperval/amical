@@ -10,7 +10,6 @@ import { Deferred, Effect, Layer } from "effect";
 import { v4 as uuid } from "uuid";
 import type { GetAccessibilityContextResult } from "@amical/types";
 import { logger } from "../logger";
-import { ServiceInitFailed } from "../../types/errors";
 import { addRelease, up } from "../runtime/layer-helpers";
 import {
   AppScopeTag,
@@ -57,29 +56,8 @@ export interface DesktopRecordingLifecycle extends RecordingLifecycle {
   onOtherPaste(listener: () => void): () => void;
 }
 
-/** Substituted when transcription-service init failed at boot: the stream
- * fast-fails at open, so the session seals failure in STARTING and the user
- * learns at press time. Deviation from v1, which recorded the full session
- * and threw at finalize. */
-function degradedTranscriptionService() {
-  return {
-    beginStreamingSession: (): boolean => {
-      throw new ServiceInitFailed({
-        message: "Transcription service failed to initialize",
-      });
-    },
-    processStreamingChunk: async () => "",
-    resolveStreamingSession: async () => null,
-    cancelStreamingSession: async () => undefined,
-    resetVadForNewSession: async () => undefined,
-    warmupActiveProvider: async () => undefined,
-    isHistoryRetryInProgress: () => false,
-    updateStreamingSession: async () => undefined,
-  };
-}
-
 export function createDesktopRecordingLifecycle(deps: {
-  transcriptionService: TranscriptionService | null;
+  transcriptionService: TranscriptionService;
   nativeBridge: NativeBridge | null;
   settingsService: SettingsService;
   modelService: ModelService;
@@ -87,9 +65,8 @@ export function createDesktopRecordingLifecycle(deps: {
   isUpdateRequired?: () => boolean;
   onUpdateRequired?: () => void;
 }): DesktopRecordingLifecycle {
-  const { nativeBridge, settingsService, modelService } = deps;
-  const transcriptionService =
-    deps.transcriptionService ?? degradedTranscriptionService();
+  const { transcriptionService, nativeBridge, settingsService, modelService } =
+    deps;
 
   // One SessionWork instance for the whole binding: the runtime wires it to
   // the lifecycle edges, and the desktop glue below runs its own session
@@ -168,10 +145,7 @@ export function createDesktopRecordingLifecycle(deps: {
       ? {
           pasteText: async (options) => {
             const requestedAt = Date.now();
-            const result = await nativeBridge.call("pasteText", {
-              transcript: options.transcript,
-              preserveClipboard: options.preserveClipboard,
-            });
+            const result = await nativeBridge.call("pasteText", options);
             if (process.platform === "linux") {
               // Request-to-verdict time. The helper's stderr (logged by the
               // native bridge) carries the per-step timeline: clipboard
@@ -193,7 +167,7 @@ export function createDesktopRecordingLifecycle(deps: {
                 }).show();
               }
             }
-            return { success: !!result?.success };
+            return result;
           },
           setDraftEnterCapture: async (armed) => {
             await nativeBridge.setDraftEnterCapture(armed);
@@ -204,8 +178,8 @@ export function createDesktopRecordingLifecycle(deps: {
       (await settingsService.getPreferences()).preserveClipboard,
     isUpdateRequired: deps.isUpdateRequired,
     onUpdateRequired: deps.onUpdateRequired,
-    hasSpeechModelSelected: async () =>
-      Boolean(await modelService.getSelectedModel()),
+    getSpeechModel: () => modelService.getSelectedModel(),
+    hasDraftLanguageModel: () => transcriptionService.hasDraftLanguageModel(),
     isDraftChordActive: () => shortcutManager?.isPTTDraftActive() ?? false,
     setDraftInputActive: (armed) => shortcutManager?.setDraftActive(armed),
     onSessionPasteConfirmed: (session, text) => {

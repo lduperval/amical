@@ -1,3 +1,4 @@
+import { INSTRUCT_PRESET_ID } from "@amical/prompts";
 import type { GetAccessibilityContextResult } from "@amical/types";
 import type { DictationSkill } from "./dictation-skill";
 import {
@@ -7,14 +8,6 @@ import {
 import { listSkills } from "../../../db/skills";
 import { logger } from "../../../main/logger";
 import { extractHostnameFromBrowserUrl } from "../../../utils/url";
-
-/**
- * Server-known preset id that switches a cloud session into instruct
- * (generation) mode. The server treats `preset` as an open string and
- * generates content from the spoken instruction instead of formatting the
- * transcript. Mirrors the cloud prompt package's `INSTRUCT_PRESET_ID`.
- */
-export const INSTRUCT_PRESET_ID = "instruct";
 
 const PERSONALIZATION_OFF = true;
 
@@ -56,11 +49,12 @@ async function builtInToneByPreset(): Promise<Map<string, string>> {
 }
 
 /**
- * Decide the resolved skills to send to the cloud for a session.
+ * Decide the resolved skills for a session: sent to the cloud, used for the
+ * local prompt, and recorded in the activity of cloud sessions and Drafts.
  *
  * - instruct mode → the instruct preset; all formatting/tone is ignored (the
- *   server runs generation, not cleanup).
- * - non-instruct + formatting off → empty (server returns the raw transcript).
+ *   language model writes the content, not a cleanup).
+ * - non-instruct + formatting off → empty (the raw transcript is kept).
  * - else → the foreground surface's preset from the app catalog: the browser
  *   tab's hostname first (longest-suffix match), then the native app's
  *   `bundleIdentifier` (macOS bundle id or Windows process name). Both share one

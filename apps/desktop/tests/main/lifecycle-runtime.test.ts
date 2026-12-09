@@ -58,13 +58,14 @@ const settle = async (rounds = 4) => {
 };
 
 function makeHarness(options?: {
-  hasSpeechModelSelected?: () => Promise<boolean>;
+  getSpeechModel?: () => Promise<string | null>;
   isUpdateRequired?: () => boolean;
   onUpdateRequired?: () => void;
   resolveText?: string;
   hasModel?: boolean;
   retryInProgress?: boolean;
   draftChord?: () => boolean;
+  hasDraftLanguageModel?: boolean;
   sessionWork?: SessionWork;
   /** Helper verdict for pasteText; refusals resolve { success: false }. */
   pasteConfirms?: boolean;
@@ -118,9 +119,10 @@ function makeHarness(options?: {
       setDraftEnterCapture: async () => undefined,
     },
     getPreserveClipboard: async () => false,
-    hasSpeechModelSelected:
-      options?.hasSpeechModelSelected ??
-      (async () => options?.hasModel ?? true),
+    getSpeechModel:
+      options?.getSpeechModel ??
+      (async () => ((options?.hasModel ?? true) ? "amical-cloud" : null)),
+    hasDraftLanguageModel: async () => options?.hasDraftLanguageModel ?? false,
     isDraftChordActive: options?.draftChord ?? (() => false),
     setDraftInputActive: () => undefined,
     audioFilePathFor: (session) => `/audio/${session}.wav`,
@@ -380,10 +382,10 @@ describe("recording lifecycle runtime", () => {
   });
 
   it("a latch upgrade during a slow admission gate still lands", async () => {
-    let releaseGate!: (value: boolean) => void;
+    let releaseGate!: (value: string | null) => void;
     const h = makeHarness({
-      hasSpeechModelSelected: () =>
-        new Promise<boolean>((resolve) => {
+      getSpeechModel: () =>
+        new Promise<string | null>((resolve) => {
           releaseGate = resolve;
         }),
     });
@@ -396,7 +398,7 @@ describe("recording lifecycle runtime", () => {
     await settle();
     expect(h.lifecycle.getSnapshot().sessionId).toBeNull();
 
-    releaseGate(true);
+    releaseGate("amical-cloud");
     await settle();
 
     expect(h.lifecycle.getSnapshot()).toMatchObject({
@@ -407,7 +409,7 @@ describe("recording lifecycle runtime", () => {
 
   it("a hung admission gate refuses the start instead of blocking input", async () => {
     const h = makeHarness({
-      hasSpeechModelSelected: () => new Promise<boolean>(() => undefined),
+      getSpeechModel: () => new Promise<string | null>(() => undefined),
     });
 
     h.lifecycle.setPttLevel(true);
@@ -465,6 +467,91 @@ describe("recording lifecycle runtime", () => {
       );
     },
   );
+
+  it("refuses a Draft start without Amical Cloud or a language model", async () => {
+    const h = makeHarness({
+      draftChord: () => true,
+      getSpeechModel: async () => "whisper-base",
+    });
+    h.lifecycle.setPttLevel(true);
+    await settle();
+
+    expect(h.lifecycle.getSnapshot().sessionId).toBeNull();
+    expect(h.service.beginStreamingSession).not.toHaveBeenCalled();
+    expect(h.notifications).toEqual([
+      {
+        type: "transcription_failed",
+        errorCode: ErrorCodes.DRAFT_REQUIRES_LANGUAGE_MODEL,
+        noRecording: true,
+      },
+    ]);
+  });
+
+  it("dismisses a session whose Draft chord completes without Amical Cloud or a language model", async () => {
+    let draftChord = false;
+    const h = makeHarness({
+      draftChord: () => draftChord,
+      getSpeechModel: async () => "whisper-base",
+    });
+    const session = await h.startToRecording();
+    draftChord = true;
+    await h.lifecycle.handleAudioChunk(session, h.frames(0.5), false);
+    await settle();
+    await h.lifecycle.handleAudioChunk(session, h.frames(0.5), false);
+    await settle();
+    h.timers.fire(TUNING.drainMs); // no final chunk: custody closes at the bound
+    await settle();
+
+    expect(h.lifecycle.getSnapshot().projection.publicState).toBe("idle");
+    // The first chunk goes in as dictation while the lookup runs.
+    expect(h.service.processStreamingChunk).toHaveBeenCalledOnce();
+    expect(h.lifecycle.getPendingDraft()).toBeNull();
+    expect(db.stampTranscriptionDisposition).toHaveBeenCalledWith(
+      session,
+      expect.objectContaining({ disposition: "dismissed" }),
+    );
+    expect(h.notifications).toEqual([
+      {
+        type: "transcription_failed",
+        errorCode: ErrorCodes.DRAFT_REQUIRES_LANGUAGE_MODEL,
+        noRecording: false,
+      },
+    ]);
+  });
+
+  it("starts a Draft on a language model without Amical Cloud", async () => {
+    const h = makeHarness({
+      draftChord: () => true,
+      getSpeechModel: async () => "whisper-base",
+      hasDraftLanguageModel: true,
+    });
+    await h.startToRecording();
+
+    expect(h.lifecycle.getSnapshot().metadata?.isDraft).toBe(true);
+    expect(h.notifications).toEqual([]);
+  });
+
+  it("latches a short Draft chord tap once the language model is found", async () => {
+    let draftChord = false;
+    const h = makeHarness({
+      draftChord: () => draftChord,
+      getSpeechModel: async () => "whisper-base",
+      hasDraftLanguageModel: true,
+    });
+    const session = await h.startToRecording();
+    draftChord = true;
+    await h.lifecycle.handleAudioChunk(session, h.frames(0.5), false);
+    draftChord = false; // released before the lookup ends
+    await settle();
+    await h.lifecycle.handleAudioChunk(session, h.frames(0.5), false);
+    await settle();
+
+    expect(h.lifecycle.getSnapshot().metadata?.isDraft).toBe(true);
+    expect(h.service.processStreamingChunk).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sessionId: session, isInstruct: true }),
+    );
+    expect(h.notifications).toEqual([]);
+  });
 
   it("keeps instruct audio for re-dictation over a pending Draft and clears it after dismissal", async () => {
     let draftChord = true;
@@ -561,7 +648,7 @@ describe("recording lifecycle runtime", () => {
   it("a refused start resets the grammar: the next press starts", async () => {
     let hasModel = false;
     const h = makeHarness({
-      hasSpeechModelSelected: async () => hasModel,
+      getSpeechModel: async () => (hasModel ? "amical-cloud" : null),
     });
 
     h.lifecycle.toggleKey();
@@ -790,10 +877,10 @@ describe("recording lifecycle runtime", () => {
   });
 
   it("a retry admitted during the gate await refuses with the truthful reason", async () => {
-    let releaseGate!: (value: boolean) => void;
+    let releaseGate!: (value: string | null) => void;
     const h = makeHarness({
-      hasSpeechModelSelected: () =>
-        new Promise<boolean>((resolve) => {
+      getSpeechModel: () =>
+        new Promise<string | null>((resolve) => {
           releaseGate = resolve;
         }),
     });
@@ -802,7 +889,7 @@ describe("recording lifecycle runtime", () => {
     await settle();
     // A history retry wins the engines while the model lookup is pending.
     h.service.isHistoryRetryInProgress.mockReturnValue(true);
-    releaseGate(true);
+    releaseGate("amical-cloud");
     await settle();
 
     expect(h.lifecycle.getSnapshot().sessionId).toBeNull();
@@ -819,7 +906,7 @@ describe("recording lifecycle runtime", () => {
     h.service.isHistoryRetryInProgress.mockReturnValue(false);
     h.lifecycle.toggleKey();
     await settle();
-    releaseGate(true);
+    releaseGate("amical-cloud");
     await settle();
     expect(h.lifecycle.getSnapshot().projection.publicState).toBe("starting");
   });

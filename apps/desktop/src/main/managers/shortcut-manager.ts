@@ -496,9 +496,15 @@ export class ShortcutManager extends EventEmitter {
     type: ShortcutType,
     bindings: ShortcutBindings,
   ): Promise<ValidationResult> {
-    const run = this.shortcutMutationChain.then(() =>
+    return this.enqueueShortcutMutation(() =>
       this.applyShortcutBindings(type, bindings),
     );
+  }
+
+  // Run shortcut writes one at a time, in order; a failed write does not
+  // block the next one.
+  private enqueueShortcutMutation<T>(mutation: () => Promise<T>): Promise<T> {
+    const run = this.shortcutMutationChain.then(mutation);
     this.shortcutMutationChain = run.then(
       () => undefined,
       () => undefined,
@@ -545,6 +551,20 @@ export class ShortcutManager extends EventEmitter {
     }
 
     return result;
+  }
+
+  /**
+   * Replace every action's bindings with the platform defaults in one write.
+   * Runs on the same chain as setShortcutBindings. The defaults are valid as a
+   * set, so it skips per-binding validation (a per-action reset could clash
+   * with a custom binding on another action).
+   */
+  resetShortcutsToDefaults(): Promise<void> {
+    return this.enqueueShortcutMutation(async () => {
+      this.shortcuts = await this.settingsService.resetShortcuts();
+      log.info("Shortcuts reset to defaults", { shortcuts: this.shortcuts });
+      await this.syncShortcutsToNative();
+    });
   }
 
   setIsRecordingShortcut(isRecording: boolean) {

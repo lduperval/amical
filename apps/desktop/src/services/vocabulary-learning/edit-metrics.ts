@@ -1,4 +1,4 @@
-import { stripIgnorableFormatChars } from "../../utils/boundary-spacing";
+import { stripIgnorableFormatChars } from "@amical/dictation-common-utils";
 import { align, isKept, tokenize, type Step } from "./candidates";
 import { graphemeList, levenshtein } from "./edit-tracker";
 

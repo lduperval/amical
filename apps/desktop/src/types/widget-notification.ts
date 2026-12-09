@@ -8,9 +8,12 @@ export type WidgetNotificationType =
   | "transcription_failed"
   | "recording_duration_warning"
   | "recording_auto_stopped"
-  | "vocabulary_learned";
+  | "vocabulary_learned"
+  | "paste_missed"
+  | "bluetooth_mic";
 
-export type WidgetNotificationTone = "error" | "success";
+// "info": a neutral tip (plain title, no error chime).
+export type WidgetNotificationTone = "error" | "success" | "info";
 
 export type WidgetNotificationActionIcon = "discord";
 
@@ -25,7 +28,9 @@ export type LocalizedText = string | I18nText;
 export type WidgetNotificationCommand =
   | { kind: "undoLearnedVocabulary"; entries: { id: string; word: string }[] }
   // Opens the web app at `returnPath`, already signed in.
-  | { kind: "openWebSession"; returnPath: string };
+  | { kind: "openWebSession"; returnPath: string }
+  // Writes `text` to the clipboard.
+  | { kind: "copyText"; text: string };
 
 export interface WidgetNotificationAction {
   label: LocalizedText;
@@ -84,6 +89,7 @@ export const getNotificationDescription = (
         key: "widget.notifications.description.recordingAutoStopped",
       };
     case "vocabulary_learned":
+    case "paste_missed":
       return undefined;
   }
 };
@@ -334,6 +340,18 @@ export const ERROR_CODE_CONFIG: Record<ErrorCode, WidgetNotificationConfig> = {
     },
   },
   [ErrorCodes.MICROPHONE_CAPTURE_FAILED]: MICROPHONE_NOTIFICATION_CONFIG,
+  [ErrorCodes.DRAFT_REQUIRES_LANGUAGE_MODEL]: {
+    title: {
+      key: "widget.notifications.errorCode.draftRequiresLanguageModel.title",
+    },
+    description: {
+      key: "widget.notifications.errorCode.draftRequiresLanguageModel.description",
+    },
+    primaryAction: {
+      label: { key: "widget.notifications.action.dictationSettings" },
+      navigateTo: "/settings/dictation",
+    },
+  },
 };
 
 export const WIDGET_NOTIFICATION_CONFIG: Record<
@@ -376,6 +394,19 @@ export const WIDGET_NOTIFICATION_CONFIG: Record<
   // Title and actions are built by the vocabulary learning service per toast.
   vocabulary_learned: {
     title: { key: "widget.notifications.type.vocabularyLearned.title" },
+  },
+  // The recording router adds the transcript preview and Copy per toast.
+  paste_missed: {
+    title: { key: "widget.notifications.type.pasteMissed.title" },
+    description: { key: "widget.notifications.type.pasteMissed.description" },
+  },
+  bluetooth_mic: {
+    title: { key: "widget.notifications.type.bluetoothMic.title" },
+    description: { key: "widget.notifications.type.bluetoothMic.description" },
+    primaryAction: {
+      label: { key: "widget.notifications.action.configureMicrophone" },
+      navigateTo: "/settings/dictation",
+    },
   },
   // Placeholder for type checking - actual config comes from ERROR_CODE_CONFIG
   transcription_failed: ERROR_CODE_CONFIG[ErrorCodes.UNKNOWN],

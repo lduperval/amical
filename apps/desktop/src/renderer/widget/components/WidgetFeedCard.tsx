@@ -7,9 +7,10 @@ import { setPassThroughReason } from "../pass-through";
 const BUTTON_CLASS =
   "max-w-full truncate rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors";
 
-// The same dark glass as the FAB pill, in a card shape.
+// The same dark glass as the FAB pill, in a card shape. No overflow clip on
+// the card: with the blur, the rounded clip cuts the hairline at the corners.
 const CARD_SHELL_CLASS =
-  "relative overflow-hidden rounded-xl bg-black/80 backdrop-blur-md ring-[1px] ring-black/60 shadow-[0px_0px_15px_0px_rgba(0,0,0,0.40)] before:content-[''] before:absolute before:inset-[1px] before:rounded-[11px] before:outline before:outline-white/15 before:pointer-events-none";
+  "relative rounded-xl bg-black/80 backdrop-blur-md ring-[1px] ring-black/60 shadow-[0px_0px_15px_0px_rgba(0,0,0,0.40)] before:content-[''] before:absolute before:inset-[1px] before:rounded-[11px] before:outline before:outline-white/15 before:pointer-events-none";
 
 export interface WidgetFeedCardProps {
   item: WidgetFeedItem;
@@ -25,15 +26,19 @@ export interface WidgetFeedCardProps {
  * The notification card above the FAB: image, copy and ✕ in a row, the item's
  * buttons under the copy, and a 2px bar for the time left. It is as large as
  * its copy needs, from 320 to 440px wide and at most as tall as its slot;
- * longer copy scrolls. A click on the card runs its first link button.
+ * longer copy scrolls. A click on the card runs its first link button. It
+ * grows out of the FAB, and shrinks back into it while `closing`.
  */
-export const WidgetFeedCard: React.FC<WidgetFeedCardProps> = ({
+export const WidgetFeedCard: React.FC<
+  WidgetFeedCardProps & { closing?: boolean }
+> = ({
   item,
   timerElapsedMs,
   hovered,
   onHoverChange,
   onButton,
   onClose,
+  closing = false,
 }) => {
   const { t } = useTranslation();
   // Read once: a later render must not move the bar.
@@ -55,7 +60,7 @@ export const WidgetFeedCard: React.FC<WidgetFeedCardProps> = ({
       onMouseLeave={() => setHovered(false)}
       onClick={link ? () => onButton(link) : undefined}
       role={link ? "button" : undefined}
-      className={`${CARD_SHELL_CLASS} pointer-events-auto flex max-h-full w-max max-w-[440px] min-w-80 gap-2.5 py-2.5 pr-1.5 pl-3 select-none ${item.buttons.length > 0 ? "items-start" : "items-center"} ${link ? "cursor-pointer" : ""}`}
+      className={`${CARD_SHELL_CLASS} ${closing ? "widget-feed-retract" : "widget-feed-emerge pointer-events-auto"} flex max-h-full origin-bottom w-max max-w-[440px] min-w-80 gap-2.5 py-2.5 pr-1.5 pl-3 select-none ${item.buttons.length > 0 ? "items-start" : "items-center"} ${link ? "cursor-pointer" : ""}`}
     >
       {item.imageUrl && !imageFailed ? (
         <img
@@ -117,18 +122,21 @@ export const WidgetFeedCard: React.FC<WidgetFeedCardProps> = ({
       </button>
 
       {item.timeoutMs > 0 && (
-        <span className="absolute inset-x-0 bottom-0 h-[2px] bg-white/[0.07]">
-          <span
-            className="block h-full origin-left bg-white/35"
-            style={{
-              animationName: "widget-feed-timer",
-              animationDuration: `${item.timeoutMs}ms`,
-              animationDelay: `${timerDelayMs}ms`,
-              animationTimingFunction: "linear",
-              animationFillMode: "forwards",
-              animationPlayState: hovered ? "paused" : "running",
-            }}
-          />
+        // Only the bar is clipped to the card's corners.
+        <span className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+          <span className="absolute inset-x-0 bottom-0 h-[2px] bg-white/[0.07]">
+            <span
+              className="block h-full origin-left bg-white/35"
+              style={{
+                animationName: "widget-feed-timer",
+                animationDuration: `${item.timeoutMs}ms`,
+                animationDelay: `${timerDelayMs}ms`,
+                animationTimingFunction: "linear",
+                animationFillMode: "forwards",
+                animationPlayState: hovered ? "paused" : "running",
+              }}
+            />
+          </span>
         </span>
       )}
     </div>

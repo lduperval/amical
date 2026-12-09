@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import { XIcon } from "lucide-react";
 import type {
   LocalizedText,
@@ -14,6 +14,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useTranslation } from "react-i18next";
+import { setPassThroughReason } from "../pass-through";
 
 interface WidgetToastProps {
   title: LocalizedText;
@@ -24,6 +25,9 @@ interface WidgetToastProps {
   primaryAction?: WidgetNotificationAction;
   secondaryAction?: WidgetNotificationAction;
   onActionClick: (action: WidgetNotificationAction) => void;
+  /** Writes text to the clipboard (from the main process: the widget window
+   * never has focus, so navigator.clipboard fails here). */
+  onCopy: (text: string) => void;
   onDismiss: () => void;
 }
 
@@ -36,23 +40,37 @@ export const WidgetToast: React.FC<WidgetToastProps> = ({
   primaryAction,
   secondaryAction,
   onActionClick,
+  onCopy,
   onDismiss,
 }) => {
   const { t } = useTranslation();
+
+  // The window takes clicks only while the pointer is on a toast, so the rest
+  // of the window area stays click-through. A toast that closes under the
+  // pointer gives the clicks back.
+  const hoveredRef = useRef(false);
+  const setHovered = (hovered: boolean) => {
+    hoveredRef.current = hovered;
+    setPassThroughReason("toast", hovered);
+  };
+  useEffect(
+    () => () => {
+      if (hoveredRef.current) setPassThroughReason("toast", false);
+    },
+    [],
+  );
 
   const resolveText = (value: LocalizedText) => {
     if (typeof value === "string") return value;
     return t(value.key, value.params);
   };
 
-  const handleCopyTraceId = async () => {
-    if (traceId) {
-      await navigator.clipboard.writeText(traceId);
-    }
-  };
-
   return (
-    <Card className="relative min-w-[300px] gap-3 py-4 shadow-lg">
+    <Card
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="relative min-w-[300px] gap-3 py-4 shadow-lg"
+    >
       <button
         type="button"
         onClick={onDismiss}
@@ -73,7 +91,7 @@ export const WidgetToast: React.FC<WidgetToastProps> = ({
           </CardDescription>
         )}
         {subDescription && (
-          <p className="text-muted-foreground text-xs">
+          <p className="text-muted-foreground text-xs wrap-anywhere">
             {resolveText(subDescription)}
           </p>
         )}
@@ -117,7 +135,7 @@ export const WidgetToast: React.FC<WidgetToastProps> = ({
         </div>
         {traceId && (
           <button
-            onClick={handleCopyTraceId}
+            onClick={() => onCopy(traceId)}
             className="text-muted-foreground hover:text-foreground text-xs"
           >
             {t("widget.notifications.copyErrorId")}

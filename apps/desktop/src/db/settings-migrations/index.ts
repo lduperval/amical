@@ -15,11 +15,12 @@ import { migrateToV14 } from "./v14";
 import { migrateToV15 } from "./v15";
 import { migrateToV16 } from "./v16";
 import { migrateToV17 } from "./v17";
+import { migrateToV18 } from "./v18";
 
 export type MigrationFn = (data: unknown) => unknown;
 
 // Current settings schema version - increment when making breaking changes
-export const CURRENT_SETTINGS_VERSION = 17;
+export const CURRENT_SETTINGS_VERSION = 18;
 
 const migrations: Record<number, MigrationFn> = {
   2: migrateToV2,
@@ -38,6 +39,7 @@ const migrations: Record<number, MigrationFn> = {
   15: migrateToV15,
   16: migrateToV16,
   17: migrateToV17,
+  18: migrateToV18,
 };
 
 /**

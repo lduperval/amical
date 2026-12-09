@@ -14,6 +14,7 @@ import {
 } from "drizzle-orm/sqlite-core";
 import type { RemoteConfig } from "@/types/remote-config";
 import type { HistoryRetentionPeriod } from "../constants/history-retention";
+import type { LocalLanguageModelUnloadMinutes } from "../constants/models";
 import type { DictationActivity } from "../types/activity";
 
 // Transcriptions table
@@ -299,7 +300,7 @@ export const models = sqliteTable(
     context: text("context"), // Context window (e.g., "32k", "128k")
     description: text("description"),
 
-    // Local model fields (only for downloaded Whisper models)
+    // Local model fields (only for downloaded local models)
     localPath: text("local_path"), // Where file is stored on disk
     sizeBytes: integer("size_bytes"), // Actual file size in bytes
     checksum: text("checksum"), // SHA-1 hash for verification
@@ -360,7 +361,10 @@ export interface AppSettingsData {
     confidenceThreshold: number;
     enablePunctuation: boolean;
     enableTimestamps: boolean;
-    preloadWhisperModel?: boolean;
+    preloadSpeechModel?: boolean;
+    /** Unload the local language model after this many idle minutes; 0 =
+     * keep it loaded and load it at startup. Default 10. */
+    localLanguageModelUnloadMinutes?: LocalLanguageModelUnloadMinutes;
   };
   recording?: {
     defaultFormat: "wav" | "mp3" | "flac";
@@ -399,13 +403,15 @@ export interface AppSettingsData {
       baseURL: string;
     };
     defaultSpeechModel?: string; // Selection key "<providerInstanceId>::speech::<id>" or legacy speech model ID
-    defaultLanguageModel?: string; // Selection key "<providerInstanceId>::language::<id>" or legacy language model ID
     defaultEmbeddingModel?: string; // Selection key "<providerInstanceId>::embedding::<id>" or legacy embedding model ID
   };
 
   dictation?: {
     autoDetectEnabled: boolean;
     languages: string[]; // Selected dictation languages; empty = auto-detect
+    // Languages the tray and widget menus list: the selected ones plus ones
+    // switched off from a menu (max 10). Absent = same as `languages`.
+    usedLanguages?: string[];
   };
   labs?: {
     selfCorrection?: boolean;
@@ -471,6 +477,10 @@ export interface AppSettingsData {
   // + offline render. Re-validated against RemoteConfigSchema on read.
   remoteConfig?: {
     config?: RemoteConfig;
+  };
+  // How often one-time tips have been shown on this device.
+  notices?: {
+    bluetoothMicShownCount?: number;
   };
   dataMigrations?: {
     notesLexical?: number;
@@ -575,11 +585,10 @@ export const skills = sqliteTable(
     tone: text("tone", {
       enum: ["formal", "casual", "excited", "very_casual"],
     }),
-    // Nullable: NULL means "inherit the app-defined defaults for this
-    // seeded skill" (see SEED_APP_DEFAULTS / SEED_SITE_DEFAULTS in
-    // catalog.ts). Once the user edits the list (or adds a custom
-    // entry), the column goes non-null and future default-list updates
-    // shipped in JS no longer propagate. A Reset-to-defaults action
+    // Nullable: NULL means "inherit the app catalog's list for this seeded
+    // skill's preset" (see catalogList in db/skills.ts). Once the user edits
+    // the list (or adds a custom entry), the column goes non-null and future
+    // catalog updates no longer propagate. A Reset-to-defaults action
     // writes null back to re-enable inheritance.
     includedApps: text("included_apps", { mode: "json" }).$type<string[]>(),
     includedSites: text("included_sites", { mode: "json" }).$type<string[]>(),

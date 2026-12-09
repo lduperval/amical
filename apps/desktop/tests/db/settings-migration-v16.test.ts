@@ -1,8 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  CURRENT_SETTINGS_VERSION,
-  migrateSettings,
-} from "../../src/db/settings-migrations";
+import { migrateSettings } from "../../src/db/settings-migrations";
 import { migrateToV16 } from "../../src/db/settings-migrations/v16";
 import { LINUX_DEFAULT_SHORTCUTS } from "../../src/utils/linux-default-shortcuts";
 import { WINDOWS_KEYCODES } from "../../src/utils/keycodes";
@@ -62,8 +59,7 @@ describe("migrateToV16", () => {
     expect(migrateToV16({ shortcuts }).shortcuts).toEqual(shortcuts);
   });
 
-  it("is registered as the current migration", () => {
-    expect(CURRENT_SETTINGS_VERSION).toBe(17);
+  it("is registered in the migration chain", () => {
     expect(
       migrateSettings(
         {

@@ -21,6 +21,7 @@ import { NOTE_WINDOW_FEATURE_FLAG } from "@/utils/feature-flags";
 import { getApplicationLocale } from "@/i18n/application-locale";
 import { installRendererFailureTelemetry } from "../telemetry/renderer-failure-telemetry";
 import { getRelaunchArgs } from "../launch-options";
+import { watchBluetoothMic } from "../../services/bluetooth-mic-notice";
 
 export class AppManager {
   // Resolved ONCE in initialize() after the graph builds — AppManager's only
@@ -37,6 +38,7 @@ export class AppManager {
   private authService!: AuthService;
   private serviceManager: ServiceManager;
   private trayManager: TrayManager;
+  private stopBluetoothMicWatch: (() => void) | null = null;
 
   constructor(serviceManager: ServiceManager) {
     this.serviceManager = serviceManager;
@@ -159,7 +161,18 @@ export class AppManager {
     const locale = await this.setupMenu();
 
     // Initialize tray
-    await this.trayManager.initialize(this.windowManager, locale);
+    await this.trayManager.initialize(this.windowManager, locale, {
+      settingsService: this.settingsService,
+      recordingLifecycle: this.recordingLifecycle,
+      autoUpdaterService: this.autoUpdaterService,
+      checkForUpdates: () => this.checkForUpdatesFromMenu(),
+    });
+
+    this.stopBluetoothMicWatch = watchBluetoothMic({
+      lifecycle: this.recordingLifecycle,
+      settingsService: this.settingsService,
+      isOnboardingOpen: () => this.windowManager.isOnboardingOpen(),
+    });
 
     // Setup IPC handlers
     ipcMain.handle("open-external", async (_event, url: string) => {
@@ -390,25 +403,35 @@ export class AppManager {
 
   private async setupMenu(): Promise<string> {
     const locale = getApplicationLocale();
-    await setupApplicationMenu(
-      () => {
+    await setupApplicationMenu({
+      openSettings: () => {
         void this.windowManager.navigateMainWindow("/settings/preferences");
       },
-      () => {
-        this.autoUpdaterService.checkForUpdates(true);
-        // Open About and highlight the update card so the user sees the
-        // inline status update for their menu-initiated check.
-        void this.windowManager.navigateMainWindow(
-          "/settings/about?focusUpdate=true",
-        );
-      },
-      () => this.windowManager.openAllDevTools(),
+      openShortcuts: () =>
+        this.windowManager.showMainWindowRoute("/settings/shortcuts"),
+      checkForUpdates: () => this.checkForUpdatesFromMenu(),
+      openAllDevTools: () => this.windowManager.openAllDevTools(),
       locale,
-    );
+    });
     return locale;
   }
 
+  // "Check for Updates" in the app menu and the tray.
+  private checkForUpdatesFromMenu(): void {
+    this.autoUpdaterService.checkForUpdates(true);
+    // Do not open the main window beside the onboarding wizard.
+    if (this.windowManager.isOnboardingOpen()) {
+      return;
+    }
+    // Open About and highlight the update card so the user sees the
+    // inline status update for their menu-initiated check.
+    void this.windowManager.navigateMainWindow(
+      "/settings/about?focusUpdate=true",
+    );
+  }
+
   async cleanup(): Promise<void> {
+    this.stopBluetoothMicWatch?.();
     await this.serviceManager.cleanup();
     if (this.windowManager) {
       this.windowManager.cleanup();

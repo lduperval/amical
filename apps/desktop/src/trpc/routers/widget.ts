@@ -6,6 +6,8 @@ import { logger } from "@/main/logger";
 import { getMainFeatureFlagState } from "@/main/utils/feature-flags";
 import { NOTE_WINDOW_FEATURE_FLAG } from "@/utils/feature-flags";
 import type { WidgetFeedItem } from "@/types/widget-feed";
+import { audioInputRegistry } from "@/services/audio-input-registry";
+import { showWidgetContextMenu } from "@/main/menus/widget-menu";
 
 export const widgetRouter = createRouter({
   // Which Linux display backend the widget window lives on. Native Wayland
@@ -164,6 +166,27 @@ export const widgetRouter = createRouter({
       logger.main.info("Navigated main window", {
         route: input.route,
       });
+      return true;
+    }),
+
+  // Right-click on the widget: show the native menu at the cursor. Resolves
+  // when the menu closes.
+  showContextMenu: procedure.mutation(async ({ ctx }) => {
+    await showWidgetContextMenu(ctx.services);
+    return true;
+  }),
+
+  // The widget renderer reports the connected audio inputs, because main
+  // cannot enumerate devices (used by the microphone menus).
+  reportAudioInputs: procedure
+    .input(
+      z.object({
+        defaultDeviceName: z.string(),
+        devices: z.array(z.object({ deviceId: z.string(), label: z.string() })),
+      }),
+    )
+    .mutation(({ input }) => {
+      audioInputRegistry.set(input);
       return true;
     }),
 });

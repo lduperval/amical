@@ -21,13 +21,17 @@
     "settings": "設定",
     "checkForUpdates": "アップデートを確認...",
     "openAllDevTools": "すべての開発者ツールを開く",
-    "learnMore": "詳しく見る",
+    "chooseLanguages": "言語を選択…",
+    "microphoneSettings": "マイク設定…",
     "speech": "スピーチ",
     "version": "バージョン {{version}}"
   },
   "tray": {
     "tooltip": "Amical",
-    "openConsole": "コンソールを開く",
+    "openConsole": "Amicalを開く",
+    "copyLastTranscript": "最後の文字起こしをコピー",
+    "hideWidgetForHour": "ウィジェットを1時間非表示",
+    "showWidget": "ウィジェットを表示",
     "about": "Amicalについて",
     "quit": "終了"
   },
@@ -319,6 +323,13 @@
       "listening": "聞き取り中…",
       "drafting": "作成中…"
     },
+    "hint": {
+      "dictate": "{{keys}} を押しながら話して音声入力"
+    },
+    "controls": {
+      "cancel": "キャンセル",
+      "finish": "完了"
+    },
     "notifications": {
       "discordAlt": "Discord",
       "copyErrorId": "エラーIDをコピー",
@@ -337,11 +348,13 @@
         "viewUsage": "使用状況を表示",
         "viewHistory": "履歴を表示",
         "settings": "設定",
+        "dictationSettings": "音声入力の設定",
         "aiModels": "AIモデル",
         "configureMicrophone": "マイクを設定",
         "upgradePlan": "プランをアップグレード",
         "undo": "元に戻す",
-        "view": "表示"
+        "view": "表示",
+        "copy": "コピー"
       },
       "type": {
         "noAudio": {
@@ -362,6 +375,14 @@
         },
         "vocabularyLearned": {
           "title": "{{terms}} をカスタム辞書に追加しました"
+        },
+        "pasteMissed": {
+          "title": "貼り付けできませんでした",
+          "description": "文字起こしは保存されています。コピーしてテキストフィールドに貼り付けてください。"
+        },
+        "bluetoothMic": {
+          "title": "Bluetoothマイクを使用中",
+          "description": "Bluetoothマイクは精度が下がったり、遅延が生じたりすることがあります。内蔵マイクや有線マイクのほうが適しています。"
         }
       },
       "errorCode": {
@@ -416,6 +437,10 @@
         "localTranscriptionUnsupported": {
           "title": "ローカル文字起こしは利用できません",
           "description": "オンデバイスモデルにはmacOS 15以降が必要です。Amical Cloudに切り替えてください。"
+        },
+        "draftRequiresLanguageModel": {
+          "title": "下書きには言語モデルが必要です",
+          "description": "下書きを使うには、Amical Cloudに切り替えるか、音声入力の設定でフォーマットモデルを選択してください。"
         }
       }
     }
@@ -626,10 +651,6 @@
       "description": "高度な設定オプションと実験的機能",
       "cardTitle": "詳細設定",
       "cardDescription": "高度な設定オプション",
-      "preloadModel": {
-        "label": "Whisperモデルをプリロード",
-        "description": "起動時にAIモデルを読み込み、文字起こしを高速化"
-      },
       "preserveClipboard": {
         "label": "クリップボードの内容を保持",
         "description": "文字起こしを貼り付けた後、もともとクリップボードにあった内容を復元します。"
@@ -805,6 +826,7 @@
         "downloadFailed": "音声ファイルのダウンロードに失敗しました",
         "loadAudioFailed": "音声ファイルの読み込みに失敗しました",
         "copied": "クリップボードにコピーしました",
+        "copiedWithPasteTip": "コピーしました。{{shortcut}} を押すと、どのアプリでも最後の文字起こしを貼り付けられます。",
         "retrySuccess": "文字起こしの再試行に成功しました",
         "retryFailed": "文字起こしの再試行に失敗しました",
         "reportSuccess": "レポートが送信されました。フィードバックありがとうございます！",
@@ -870,24 +892,29 @@
         "label": "フォーマット",
         "badge": "アルファ",
         "description": "文字起こしに句読点と構造を適用します。",
-        "cloudOptionLabel": "Amical Cloud（Amical）",
+        "cloudOptionLabel": "Amical Cloud",
         "disabledTooltip": "フォーマットを有効にするには、言語モデルを同期するか、Amical Cloud文字起こしを選択してください。",
         "disabledReason": {
           "cloudAndSignIn": "Amical Cloud文字起こしとログインが必要です",
           "cloud": "Amical Cloud文字起こしが必要です",
-          "signIn": "ログインが必要です"
+          "signIn": "ログインが必要です",
+          "notDownloaded": "未ダウンロードです。AIモデル › 言語 からダウンロードしてください。"
         },
         "manageLanguageModels": "言語モデルを管理",
         "modelLabel": "フォーマットモデル",
         "modelDescription": "文字起こしのフォーマットに使用するモデルを選択してください。",
         "modelPlaceholder": "モデルを選択...",
+        "localGroup": "このコンピューター上",
         "requiresCloudSpeech": "Amical Cloud文字起こしが必要です。",
         "switchSpeechModel": "音声モデルを切り替え",
         "signInCloud": "Amical Cloudフォーマットを使用するにはログインしてください。",
         "signIn": "ログイン",
-        "cloudReady": "Amical Cloudフォーマットを使用中。",
+        "cloudReadyFallback": "Amical Cloudフォーマットを使用中。音声モデルを変更すると、フォーマットには{{model}}が使われます。",
+        "cloudReadyNoFallback": "Amical Cloudフォーマットを使用中。音声モデルを変更する場合は、別のフォーマットモデルを選択してください。",
         "noLanguageModels": "フォーマットは実行されません - 言語モデルがありません。",
+        "noFormattingModel": "フォーマットは実行されません - フォーマットモデルを選択してください。",
         "syncLanguageModels": "言語モデルを同期",
+        "downloadLocalModel": "ローカルモデルをダウンロード",
         "toast": {
           "saveFailed": "フォーマット設定の保存に失敗しました。もう一度お試しください。",
           "loginInBrowser": "ブラウザでログインを完了してください",
@@ -903,7 +930,8 @@
         "handsFreeUpdated": "ハンズフリーモードのショートカットを更新しました",
         "pasteLastTranscriptUpdated": "最新の文字起こしを貼り付けるショートカットを更新しました",
         "newNoteUpdated": "新規ノートのショートカットを更新しました",
-        "draftModeUpdated": "下書きのショートカットを更新しました"
+        "draftModeUpdated": "下書きのショートカットを更新しました",
+        "reset": "ショートカットをデフォルトに戻しました"
       },
       "pushToTalk": {
         "label": "プッシュトゥトーク",
@@ -950,6 +978,15 @@
         "clear": "ショートカットを解除",
         "cancel": "編集をキャンセル",
         "add": "ショートカットを追加"
+      },
+      "reset": {
+        "button": "デフォルトに戻す",
+        "dialog": {
+          "title": "すべてのショートカットをリセットしますか？",
+          "description": "すべてのショートカットがデフォルトに置き換わります。",
+          "confirm": "リセット",
+          "cancel": "キャンセル"
+        }
       }
     },
     "notes": {
@@ -1122,29 +1159,8 @@
         "embedding": "埋め込み"
       },
       "modelTypes": {
-        "speech": "音声",
         "language": "言語",
         "embedding": "埋め込み"
-      },
-      "defaultModels": {
-        "default": "デフォルトモデル",
-        "speech": "デフォルト音声モデル",
-        "language": "デフォルト言語モデル",
-        "embedding": "デフォルト埋め込みモデル"
-      },
-      "defaultModel": {
-        "toast": {
-          "updated": "デフォルト{{modelType}}モデルを更新しました！",
-          "updateFailed": "デフォルト{{modelType}}モデルの設定に失敗しました。もう一度お試しください。"
-        },
-        "loading": "読み込み中...",
-        "placeholder": "モデルを選択..."
-      },
-      "changeDefaultDialog": {
-        "title": "デフォルトモデルを変更",
-        "description": "「{{modelName}}」をデフォルトの{{modelType}}モデルに設定してもよろしいですか？",
-        "cancel": "キャンセル",
-        "confirm": "デフォルトに変更"
       },
       "providers": {
         "openRouter": "OpenRouter",
@@ -1189,13 +1205,8 @@
         "title": "同期済みモデル",
         "toast": {
           "removed": "モデルを削除しました！",
-          "removeFailed": "モデルの削除に失敗しました。もう一度お試しください。",
-          "defaultLanguageUpdated": "デフォルト言語モデルを更新しました！",
-          "defaultLanguageFailed": "デフォルト言語モデルの設定に失敗しました。もう一度お試しください。",
-          "defaultEmbeddingUpdated": "デフォルト埋め込みモデルを更新しました！",
-          "defaultEmbeddingFailed": "デフォルト埋め込みモデルの設定に失敗しました。もう一度お試しください。"
+          "removeFailed": "モデルの削除に失敗しました。もう一度お試しください。"
         },
-        "errorDefaultRemove": "このモデルを削除する前に、別のモデルをデフォルトに選択してください。",
         "empty": {
           "title": "まだモデルが同期されていません。",
           "description": "プロバイダーに接続してモデルを同期すると、ここに表示されます。"
@@ -1207,8 +1218,6 @@
           "context": "コンテキスト",
           "actions": "操作",
           "unknown": "不明",
-          "currentDefault": "現在のデフォルトモデル",
-          "setDefault": "デフォルトモデルに設定",
           "remove": "モデルを削除"
         },
         "deleteDialog": {
@@ -1216,10 +1225,6 @@
           "description": "「{{modelName}}」を同期済みモデルから削除してもよろしいですか？この操作は元に戻せません。",
           "cancel": "キャンセル",
           "confirm": "モデルを削除"
-        },
-        "errorDialog": {
-          "title": "モデルを削除できません",
-          "confirm": "OK"
         }
       },
       "syncDialog": {
@@ -1260,6 +1265,7 @@
         },
         "actions": {
           "downloadTitle": "クリックしてダウンロード",
+          "downloadAria": "{{modelName}}をダウンロード",
           "cancelDownloadTitle": "クリックしてダウンロードをキャンセル",
           "cancelDownloadAria": "{{modelName}}のダウンロードをキャンセル",
           "deleteTitle": "クリックしてモデルを削除",
@@ -1290,6 +1296,38 @@
           "loginStartFailed": "ログインプロセスの開始に失敗しました",
           "downloadFailed": "ダウンロードに失敗しました: {{message}}",
           "loginSuccess": "ログインに成功しました！"
+        },
+        "loadAtStartup": {
+          "label": "起動時に音声モデルを読み込む",
+          "description": "Amical の起動時にローカル音声モデルを読み込み、文字起こしを高速化します。"
+        }
+      },
+      "language": {
+        "tabs": {
+          "local": "ローカル",
+          "providers": "プロバイダー"
+        },
+        "formattingModel": {
+          "description": "ここでモデルを追加します。使用するモデルは 音声入力 › フォーマット で選択します。",
+          "change": "変更",
+          "none": "なし"
+        },
+        "local": {
+          "description": "モデルをダウンロードすると、このコンピューター上で音声入力を整形できます。",
+          "table": {
+            "quality": "品質"
+          },
+          "footnote": "整形に使用します。使用中は約 3 GB の空きメモリが必要です。",
+          "keepInMemory": {
+            "label": "メモリに保持",
+            "description": "解放するとメモリが空きます。音声入力を開始すると、モデルは再度読み込まれます。",
+            "options": {
+              "always": "常に保持（起動時に読み込む）",
+              "minutes10": "10分後に解放",
+              "minutes30": "30分後に解放",
+              "hour1": "1時間後に解放"
+            }
+          }
         }
       }
     }

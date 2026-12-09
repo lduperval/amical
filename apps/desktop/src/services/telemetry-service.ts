@@ -14,7 +14,11 @@ import { step, up } from "../main/runtime/layer-helpers";
 import { getAmicalClientInfo } from "../utils/http-client";
 import type { SettingsService } from "./settings-service";
 import type { EventMessage } from "posthog-node";
-import type { PostHogClient, SystemInfo } from "./posthog-client";
+import {
+  SYSTEM_INFO_TIMEOUT_MS,
+  type PostHogClient,
+  type SystemInfo,
+} from "./posthog-client";
 import type { AuthState } from "./auth-service";
 import type {
   OnboardingStartedEvent,
@@ -25,7 +29,8 @@ import type {
   OnboardingModelSelectedEvent,
   OnboardingCompletedEvent,
   OnboardingAbandonedEvent,
-  NativeHelperCrashedEvent,
+  SystemInfoTimeoutEvent,
+  SystemInfoSlowEvent,
   NoteCreatedEvent,
   TranscriptionReportedEvent,
   WidgetNotificationShownEvent,
@@ -94,9 +99,12 @@ const EXCEPTION_GLOBAL_RATE_LIMIT = {
 };
 const EXCEPTION_GLOBAL_KEY = "exceptions-global";
 const RATE_BUCKET_MAX_KEYS = 500;
-/** Cap on events held while the user has not chosen yet (onboarding emits a
- * few dozen). Events past the cap are dropped. */
-const MAX_PENDING_EVENTS = 200;
+/** Caps on what is held while the user has not chosen yet (onboarding emits
+ * a few dozen events). Captures past a cap are dropped. Exceptions have
+ * their own cap, so a flood of them cannot push out the onboarding events. */
+const MAX_PENDING = { event: 200, exception: 50 } as const;
+/** A system info collection that takes longer is reported. */
+const SYSTEM_INFO_SLOW_MS = 30_000;
 
 interface RateBucket {
   tokens: number;
@@ -105,6 +113,18 @@ interface RateBucket {
   lastRefill: number;
   dropped: number;
 }
+
+/** An event or exception, sent at once or held while the user has not
+ * chosen yet. Exceptions that posthog-node captures on its own (unhandled
+ * rejections) do not pass here and are not held. */
+type PendingCapture =
+  | { kind: "event"; message: EventMessage }
+  | {
+      kind: "exception";
+      error: unknown;
+      distinctId: string;
+      properties: Record<string, unknown>;
+    };
 
 /** Keyed by throw site (name + top frame) so a loop rethrowing the same
  * error stays one key even when the message churns. Must never throw into
@@ -134,8 +154,11 @@ export class TelemetryService extends EventEmitter {
   private client: PostHogClient;
   private enabled: boolean = false;
   /** Non-null while the user has not opted in, opted out, or signed in yet:
-   * events are held here, sent on opt-in or sign-in, dropped on opt-out. */
-  private pendingEvents: EventMessage[] | null = null;
+   * events and exceptions are held here, sent on opt-in or sign-in, dropped
+   * on opt-out. */
+  private pending: PendingCapture[] | null = null;
+  // Keys of captureExceptionOnce() calls sent or held in this app run.
+  private capturedOnceKeys = new Set<string>();
   private initialized: boolean = false;
   private persistedProperties: Record<string, unknown> = {};
   private settingsService: SettingsService;
@@ -206,10 +229,23 @@ export class TelemetryService extends EventEmitter {
           report.properties,
         );
       };
+      const onSystemInfoCollected = () => {
+        const durationMs = client.systemInfoDurationMs ?? 0;
+        if (durationMs > SYSTEM_INFO_SLOW_MS) {
+          service.trackSystemInfoSlow({ duration_ms: durationMs });
+        }
+      };
+      const onSystemInfoTimeout = () => {
+        service.trackSystemInfoTimeout({ timeout_ms: SYSTEM_INFO_TIMEOUT_MS });
+      };
       authService.on("authenticated", onAuthenticated);
       authService.on("signed-in", onSignedIn);
       authService.on("logged-out", onLoggedOut);
       authService.on("api-contract-failure", onApiContractFailure);
+      client.on("system-info-collected", onSystemInfoCollected);
+      client.on("system-info-timeout", onSystemInfoTimeout);
+      // The values can come in before this subscription.
+      if (client.systemInfo) onSystemInfoCollected();
       yield* Scope.addFinalizer(
         appScope,
         Effect.sync(() => {
@@ -217,6 +253,8 @@ export class TelemetryService extends EventEmitter {
           authService.off("signed-in", onSignedIn);
           authService.off("logged-out", onLoggedOut);
           authService.off("api-contract-failure", onApiContractFailure);
+          client.off("system-info-collected", onSystemInfoCollected);
+          client.off("system-info-timeout", onSystemInfoTimeout);
         }),
       );
       logger.main.info("Telemetry service initialized");
@@ -246,7 +284,7 @@ export class TelemetryService extends EventEmitter {
     // has not chosen yet, which counts as off.
     const telemetrySettings = await this.settingsService.getTelemetrySettings();
     const userTelemetryEnabled = telemetrySettings.enabled === true;
-    this.pendingEvents = telemetrySettings.enabled === undefined ? [] : null;
+    this.pending = telemetrySettings.enabled === undefined ? [] : null;
 
     if (userTelemetryEnabled) {
       await this.client.posthog.optIn();
@@ -266,9 +304,6 @@ export class TelemetryService extends EventEmitter {
       app_version: app.getVersion(),
       machine_id: this.client.machineId,
       app_is_packaged: app.isPackaged,
-      system_info: {
-        ...this.client.systemInfo,
-      },
     };
 
     const authState = (await this.settingsService.getAllSettings()).auth;
@@ -314,9 +349,35 @@ export class TelemetryService extends EventEmitter {
     error: unknown,
     additionalProperties: Record<string, unknown> = {},
   ): void {
+    this.tryCaptureException(error, additionalProperties);
+  }
+
+  /** Capture an exception once per key and app run, for a cause that
+   * repeats (e.g. a model that fails to load on each dictation). A dropped
+   * capture (telemetry off, rate limit) does not use the key. */
+  captureExceptionOnce(
+    key: string,
+    error: unknown,
+    additionalProperties: Record<string, unknown> = {},
+  ): void {
+    if (
+      !this.capturedOnceKeys.has(key) &&
+      this.tryCaptureException(error, additionalProperties)
+    ) {
+      this.capturedOnceKeys.add(key);
+    }
+  }
+
+  /** Returns false when the exception was dropped: no client yet,
+   * telemetry off, over the rate limit, or the hold list full. One held
+   * until the user chooses counts as sent. */
+  private tryCaptureException(
+    error: unknown,
+    additionalProperties: Record<string, unknown>,
+  ): boolean {
     const distinctId = this.client.distinctId;
-    if (!this.client.posthog || !this.enabled || !distinctId) {
-      return;
+    if (!this.client.posthog || !distinctId || !this.canCapture("exception")) {
+      return false;
     }
     const errorContext =
       typeof additionalProperties.error_context === "string"
@@ -331,14 +392,22 @@ export class TelemetryService extends EventEmitter {
       ) ||
       !this.allowCapture(EXCEPTION_GLOBAL_KEY, EXCEPTION_GLOBAL_RATE_LIMIT)
     ) {
-      return;
+      return false;
     }
 
-    this.client.posthog.captureException(
+    // posthog-node builds the $exception event itself, so a held exception
+    // gets the time it is sent; captured_at keeps the time it happened.
+    this.deliver({
+      kind: "exception",
       error,
       distinctId,
-      this.buildEventProperties(additionalProperties),
-    );
+      properties: this.buildEventProperties(
+        this.enabled
+          ? additionalProperties
+          : { ...additionalProperties, captured_at: new Date().toISOString() },
+      ),
+    });
+    return true;
   }
 
   captureContractFailure(
@@ -387,7 +456,11 @@ export class TelemetryService extends EventEmitter {
   }
 
   getCommonProperties(): Record<string, unknown> {
-    return { ...this.persistedProperties };
+    const systemInfo = this.client.systemInfo;
+    return {
+      ...this.persistedProperties,
+      ...(systemInfo && { system_info: systemInfo }),
+    };
   }
 
   async optIn(): Promise<void> {
@@ -402,13 +475,16 @@ export class TelemetryService extends EventEmitter {
     this.enabled = true;
     this.emit("enabled-changed", true);
     this.sendIdentifyForCurrentUser();
-    this.flushPendingEvents();
+    this.flushPending();
 
     logger.main.info("Telemetry opt-in successful");
   }
 
   async optOut(): Promise<void> {
-    this.pendingEvents = null;
+    // Held captures are dropped, so free all once-keys: after a later
+    // opt-in, each cause is captured again.
+    this.pending = null;
+    this.capturedOnceKeys.clear();
     await this.settingsService.setTelemetrySettings({ enabled: false });
     this.enabled = false;
     this.emit("enabled-changed", false);
@@ -441,11 +517,50 @@ export class TelemetryService extends EventEmitter {
     }
   }
 
-  private flushPendingEvents(): void {
-    const pending = this.pendingEvents ?? [];
-    this.pendingEvents = null;
-    for (const message of pending) {
-      this.client.posthog?.capture(message);
+  private flushPending(): void {
+    const pending = this.pending ?? [];
+    this.pending = null;
+    // Captures held before the system info came in get it here.
+    const common = this.getCommonProperties();
+    for (const capture of pending) {
+      this.send(capture, common);
+    }
+  }
+
+  /** Captures are sent while telemetry is on, and held (up to the cap of
+   * their kind) while the user has not chosen yet. */
+  private canCapture(kind: PendingCapture["kind"]): boolean {
+    return (
+      this.enabled ||
+      (this.pending !== null &&
+        this.pending.filter((capture) => capture.kind === kind).length <
+          MAX_PENDING[kind])
+    );
+  }
+
+  /** Send now if telemetry is on, else hold. Call after canCapture(). */
+  private deliver(capture: PendingCapture): void {
+    if (this.enabled) {
+      this.send(capture);
+    } else {
+      this.pending?.push(capture);
+    }
+  }
+
+  private send(
+    capture: PendingCapture,
+    extraProperties: Record<string, unknown> = {},
+  ): void {
+    if (capture.kind === "event") {
+      this.client.posthog?.capture({
+        ...capture.message,
+        properties: { ...capture.message.properties, ...extraProperties },
+      });
+    } else {
+      this.client.posthog?.captureException(capture.error, capture.distinctId, {
+        ...capture.properties,
+        ...extraProperties,
+      });
     }
   }
 
@@ -499,7 +614,7 @@ export class TelemetryService extends EventEmitter {
     return {
       ...properties,
       // Stable app and identity context should not be overridden by event callers.
-      ...this.persistedProperties,
+      ...this.getCommonProperties(),
       ...this.client.eventIdentityProperties,
     };
   }
@@ -569,11 +684,7 @@ export class TelemetryService extends EventEmitter {
 
   private captureEvent(event: string, properties: object = {}): void {
     const distinctId = this.client.distinctId;
-    if (!this.client.posthog || !distinctId) return;
-    if (
-      !this.enabled &&
-      (!this.pendingEvents || this.pendingEvents.length >= MAX_PENDING_EVENTS)
-    ) {
+    if (!this.client.posthog || !distinctId || !this.canCapture("event")) {
       return;
     }
     if (!this.allowCapture(`event:${event}`, EVENT_RATE_LIMIT)) return;
@@ -583,12 +694,11 @@ export class TelemetryService extends EventEmitter {
       event,
       properties: this.buildEventProperties(properties),
     };
-    if (this.enabled) {
-      this.client.posthog.capture(message);
-    } else {
-      // Keep the real event time: the event is sent later, if at all.
-      this.pendingEvents?.push({ ...message, timestamp: new Date() });
-    }
+    this.deliver({
+      kind: "event",
+      // Keep the real event time: a held event is sent later, if at all.
+      message: this.enabled ? message : { ...message, timestamp: new Date() },
+    });
   }
 
   trackAppLaunch(): void {
@@ -654,13 +764,15 @@ export class TelemetryService extends EventEmitter {
   }
 
   // ============================================================================
-  // Native Helper Events
+  // System Info Events
   // ============================================================================
 
-  trackNativeHelperCrashed(props: NativeHelperCrashedEvent): void {
-    this.captureEvent("native_helper_crashed", props);
+  trackSystemInfoSlow(props: SystemInfoSlowEvent): void {
+    this.captureEvent("system_info_slow", props);
+  }
 
-    logger.main.debug("Tracked native helper crash", props);
+  trackSystemInfoTimeout(props: SystemInfoTimeoutEvent): void {
+    this.captureEvent("system_info_timeout", props);
   }
 
   // ============================================================================

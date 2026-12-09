@@ -1,11 +1,14 @@
 import { Effect } from "effect";
+import type { PasteTextResult } from "@amical/types";
 import { logger } from "../../logger";
 import { getLatestTranscription } from "../../../db/transcriptions";
 import { ensuringFact, type SessionWork } from "../effect/session-work";
 import {
   expectObligation,
+  recordPasteOutcome,
   recordPhase,
   settleObligation,
+  type PasteOutcome,
 } from "../../telemetry/dictation-trace";
 import type { HostPort, LifecycleFactSink } from "../ports";
 import type { SealedOutcome, SessionId } from "../types";
@@ -35,12 +38,12 @@ export interface PendingDraft {
 }
 
 export interface HostPasteBridge {
-  /** Resolves with the helper's verdict: refusals arrive as
-   * `{ success: false }`, not as rejections. */
+  /** Resolves with the helper's verdict: a paste no app read arrives as
+   * `{ success: false }`, not as a rejection. */
   pasteText(options: {
     transcript: string;
     preserveClipboard: boolean;
-  }): Promise<{ success: boolean }>;
+  }): Promise<PasteTextResult>;
   setDraftEnterCapture(armed: boolean): Promise<void>;
 }
 
@@ -51,7 +54,7 @@ export interface HostAdapterDeps {
   sessionWork: SessionWork;
   /** Whether the given (still-live) session is a draft review session. */
   isDraftSession: (session: SessionId) => boolean;
-  /** Lifecycle idle probe for Enter-mask arming. */
+  /** Lifecycle idle probe for Enter-mask arming and the missed-paste toast. */
   isLifecycleIdle: () => boolean;
   /** Grammar-side Enter routing arm (v1: shortcutManager.setDraftActive). */
   setDraftInputActive: (armed: boolean) => void;
@@ -59,6 +62,9 @@ export interface HostAdapterDeps {
   onSessionPasteConfirmed?: (session: SessionId, text: string) => void;
   /** A post-lifecycle paste (draft confirm, paste-latest) was dispatched. */
   onOtherPaste?: () => void;
+  /** No app read a paste and no dictation runs. Gets the transcript for the
+   * missed-paste toast. */
+  onPasteMissed?: (transcript: string) => void;
 }
 
 export interface HostAdapter extends HostPort {
@@ -109,16 +115,18 @@ export function createHostAdapter(deps: HostAdapterDeps): HostAdapter {
 
   /** Hand the transcript to the native layer. Fire-and-forget by design:
    * once dispatched it cannot be recalled. `telemetry.dispatched` fires when
-   * the native call is actually issued; `settled(confirmed)` fires when the
-   * helper answers — confirmed ONLY for an acknowledged paste. A refusal
-   * resolves as `{ success: false }` (both helpers report paste failure as a
-   * result, never an RPC error) and settles unconfirmed. */
+   * the native call is actually issued; `settled(outcome)` fires when the
+   * helper answers — landed ONLY when an app read the paste. A miss resolves
+   * as `{ success: false }` (both helpers report paste failure as a result,
+   * never an RPC error). On every paste path, a miss with a reason shows the
+   * missed-paste toast while no dictation runs; a miss without a reason and
+   * an RPC error stay log-only. */
   function dispatchPaste(
     transcript: string,
     preserveClipboard: boolean,
     telemetry?: {
       dispatched: () => void;
-      settled: (confirmed: boolean) => void;
+      settled: (outcome: PasteOutcome) => void;
     },
   ): void {
     if (!deps.bridge) {
@@ -127,17 +135,27 @@ export function createHostAdapter(deps: HostAdapterDeps): HostAdapter {
     }
     telemetry?.dispatched();
     void deps.bridge.pasteText({ transcript, preserveClipboard }).then(
-      (result) => {
-        if (!result?.success) {
-          logger.main.warn("Native helper refused the paste");
+      ({ success, reason, targetElevated }) => {
+        if (success) {
+          telemetry?.settled({ outcome: "landed", targetElevated });
+          return;
         }
-        telemetry?.settled(!!result?.success);
+        logger.main.warn("Native helper refused the paste", {
+          reason,
+          targetElevated,
+        });
+        // Record the outcome first, so a failing toast cannot lose it.
+        telemetry?.settled({ outcome: "missed", reason, targetElevated });
+        // Not during a new dictation: that dictation closes the toast.
+        if (reason !== undefined && deps.isLifecycleIdle()) {
+          deps.onPasteMissed?.(transcript);
+        }
       },
       (error) => {
         logger.main.warn("Failed to paste transcription via native helper", {
           error: error instanceof Error ? error.message : String(error),
         });
-        telemetry?.settled(false);
+        telemetry?.settled({ outcome: "error" });
       },
     );
   }
@@ -165,7 +183,7 @@ export function createHostAdapter(deps: HostAdapterDeps): HostAdapter {
     transcript: string,
     telemetry: {
       dispatched: () => void;
-      settled: (startedAt: number, confirmed: boolean) => void;
+      settled: (startedAt: number, outcome: PasteOutcome) => void;
     },
   ): Effect.Effect<void> =>
     Effect.suspend(() => {
@@ -178,7 +196,7 @@ export function createHostAdapter(deps: HostAdapterDeps): HostAdapter {
           Effect.sync(() =>
             dispatchPaste(transcript, preserveClipboard, {
               dispatched: telemetry.dispatched,
-              settled: (confirmed) => telemetry.settled(startedAt, confirmed),
+              settled: (outcome) => telemetry.settled(startedAt, outcome),
             }),
           ),
         ),
@@ -223,8 +241,10 @@ export function createHostAdapter(deps: HostAdapterDeps): HostAdapter {
                 // late, so the paste keys would never ship.
                 // The trace waits, grace-bounded; the reducer never does.
                 dispatched: () => expectObligation(session, "delivery.pasted"),
-                settled: (startedAt, confirmed) => {
-                  if (!confirmed) {
+                settled: (startedAt, outcome) => {
+                  // Before the settle below: settling can flush the trace.
+                  recordPasteOutcome(session, outcome);
+                  if (outcome.outcome !== "landed") {
                     settleObligation(session, "delivery.pasted");
                     return;
                   }

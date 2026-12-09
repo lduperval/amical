@@ -21,13 +21,17 @@
     "settings": "Einstellungen",
     "checkForUpdates": "Nach Updates suchen...",
     "openAllDevTools": "Alle Entwicklertools öffnen",
-    "learnMore": "Mehr erfahren",
+    "chooseLanguages": "Sprachen auswählen…",
+    "microphoneSettings": "Mikrofoneinstellungen…",
     "speech": "Sprachausgabe",
     "version": "Version {{version}}"
   },
   "tray": {
     "tooltip": "Amical",
-    "openConsole": "Konsole öffnen",
+    "openConsole": "Amical öffnen",
+    "copyLastTranscript": "Letzte Transkription kopieren",
+    "hideWidgetForHour": "Widget für 1 Stunde ausblenden",
+    "showWidget": "Widget anzeigen",
     "about": "Über",
     "quit": "Beenden"
   },
@@ -319,6 +323,13 @@
       "listening": "Hört zu…",
       "drafting": "Entwurf wird erstellt…"
     },
+    "hint": {
+      "dictate": "Halte {{keys}} gedrückt, um zu diktieren"
+    },
+    "controls": {
+      "cancel": "Abbrechen",
+      "finish": "Fertig"
+    },
     "notifications": {
       "discordAlt": "Discord",
       "copyErrorId": "Fehler-ID kopieren",
@@ -337,11 +348,13 @@
         "viewUsage": "Nutzung anzeigen",
         "viewHistory": "Verlauf anzeigen",
         "settings": "Einstellungen",
+        "dictationSettings": "Diktat-Einstellungen",
         "aiModels": "KI-Modelle",
         "configureMicrophone": "Mikrofon konfigurieren",
         "upgradePlan": "Tarif upgraden",
         "undo": "Rückgängig",
-        "view": "Anzeigen"
+        "view": "Anzeigen",
+        "copy": "Kopieren"
       },
       "type": {
         "noAudio": {
@@ -362,6 +375,14 @@
         },
         "vocabularyLearned": {
           "title": "{{terms}} zum Vokabular hinzugefügt"
+        },
+        "pasteMissed": {
+          "title": "Einfügen fehlgeschlagen",
+          "description": "Dein Transkript ist gespeichert. Kopiere es und füge es in ein Textfeld ein."
+        },
+        "bluetoothMic": {
+          "title": "Bluetooth-Mikrofon aktiv",
+          "description": "Bluetooth-Mikrofone können die Genauigkeit senken und Verzögerungen verursachen. Ein eingebautes oder kabelgebundenes Mikrofon funktioniert besser."
         }
       },
       "errorCode": {
@@ -416,6 +437,10 @@
         "localTranscriptionUnsupported": {
           "title": "Lokale Transkription nicht verfügbar",
           "description": "On-Device-Modelle erfordern macOS 15 oder neuer. Wechsle zu Amical Cloud."
+        },
+        "draftRequiresLanguageModel": {
+          "title": "Entwurf erfordert ein Sprachmodell",
+          "description": "Wechsle zu Amical Cloud oder wähle in den Diktat-Einstellungen ein Formatierungsmodell, um Entwurf zu nutzen."
         }
       }
     }
@@ -626,10 +651,6 @@
       "description": "Erweiterte Konfigurationsoptionen und experimentelle Funktionen",
       "cardTitle": "Erweiterte Einstellungen",
       "cardDescription": "Erweiterte Konfigurationsoptionen",
-      "preloadModel": {
-        "label": "Whisper-Modell vorladen",
-        "description": "KI-Modell beim Start laden für schnellere Transkription"
-      },
       "preserveClipboard": {
         "label": "Zwischenablage-Inhalt bewahren",
         "description": "Stelle nach dem Einfügen einer Transkription den vorherigen Inhalt der Zwischenablage wieder her."
@@ -805,6 +826,7 @@
         "downloadFailed": "Audiodatei konnte nicht heruntergeladen werden",
         "loadAudioFailed": "Audiodatei konnte nicht geladen werden",
         "copied": "In die Zwischenablage kopiert",
+        "copiedWithPasteTip": "Kopiert. Drücke {{shortcut}}, um deine letzte Transkription in jeder App einzufügen.",
         "retrySuccess": "Transkription erfolgreich wiederholt",
         "retryFailed": "Transkription konnte nicht wiederholt werden",
         "reportSuccess": "Meldung erfolgreich abgesendet. Danke für dein Feedback!",
@@ -870,24 +892,29 @@
         "label": "Formatierung",
         "badge": "Alpha",
         "description": "Wende Zeichensetzung und Struktur auf deine Transkriptionen an.",
-        "cloudOptionLabel": "Amical Cloud (Amical)",
+        "cloudOptionLabel": "Amical Cloud",
         "disabledTooltip": "Synchronisiere ein Sprachmodell oder wähle Amical Cloud-Transkription, um die Formatierung zu aktivieren.",
         "disabledReason": {
           "cloudAndSignIn": "Erfordert Amical Cloud-Transkription und Anmeldung",
           "cloud": "Erfordert Amical Cloud-Transkription",
-          "signIn": "Erfordert Anmeldung"
+          "signIn": "Erfordert Anmeldung",
+          "notDownloaded": "Nicht heruntergeladen. Lade es unter KI-Modelle › Sprachmodelle herunter."
         },
         "manageLanguageModels": "Sprachmodelle verwalten",
         "modelLabel": "Formatierungsmodell",
         "modelDescription": "Wähle das Modell, das zum Formatieren deiner Transkription verwendet wird.",
         "modelPlaceholder": "Modell auswählen...",
+        "localGroup": "Auf diesem Computer",
         "requiresCloudSpeech": "Erfordert Amical Cloud-Transkription.",
         "switchSpeechModel": "Spracherkennungsmodell wechseln",
         "signInCloud": "Melde dich an, um die Amical Cloud-Formatierung zu nutzen.",
         "signIn": "Anmelden",
-        "cloudReady": "Amical Cloud-Formatierung wird verwendet.",
+        "cloudReadyFallback": "Amical Cloud-Formatierung wird verwendet. Wenn du das Spracherkennungsmodell wechselst, wird zum Formatieren {{model}} verwendet.",
+        "cloudReadyNoFallback": "Amical Cloud-Formatierung wird verwendet. Wenn du das Spracherkennungsmodell wechselst, wähle ein anderes Formatierungsmodell.",
         "noLanguageModels": "Formatierung wird nicht ausgeführt – kein Sprachmodell verfügbar.",
+        "noFormattingModel": "Formatierung wird nicht ausgeführt – wähle ein Formatierungsmodell.",
         "syncLanguageModels": "Sprachmodelle synchronisieren",
+        "downloadLocalModel": "Lokales Modell herunterladen",
         "toast": {
           "saveFailed": "Formatierungseinstellungen konnten nicht gespeichert werden. Bitte versuche es erneut.",
           "loginInBrowser": "Schließe die Anmeldung in deinem Browser ab",
@@ -903,7 +930,8 @@
         "handsFreeUpdated": "Tastenkürzel für Freisprechmodus aktualisiert",
         "pasteLastTranscriptUpdated": "Tastenkürzel zum Einfügen der letzten Transkription aktualisiert",
         "newNoteUpdated": "Tastenkürzel für neue Notiz aktualisiert",
-        "draftModeUpdated": "Entwurf-Tastenkürzel aktualisiert"
+        "draftModeUpdated": "Entwurf-Tastenkürzel aktualisiert",
+        "reset": "Tastenkürzel auf Standard zurückgesetzt"
       },
       "pushToTalk": {
         "label": "Push-to-Talk",
@@ -950,6 +978,15 @@
         "clear": "Tastenkürzel entfernen",
         "cancel": "Bearbeitung abbrechen",
         "add": "Tastenkürzel hinzufügen"
+      },
+      "reset": {
+        "button": "Auf Standard zurücksetzen",
+        "dialog": {
+          "title": "Alle Tastenkürzel zurücksetzen?",
+          "description": "Dadurch werden alle deine Tastenkürzel durch die Standardwerte ersetzt.",
+          "confirm": "Zurücksetzen",
+          "cancel": "Abbrechen"
+        }
       }
     },
     "notes": {
@@ -1122,29 +1159,8 @@
         "embedding": "Embedding"
       },
       "modelTypes": {
-        "speech": "Spracherkennung",
         "language": "Sprachmodelle",
         "embedding": "Embedding-Modelle"
-      },
-      "defaultModels": {
-        "default": "Standardmodell",
-        "speech": "Standardmodell für Spracherkennung",
-        "language": "Standard-Sprachmodell",
-        "embedding": "Standard-Embedding-Modell"
-      },
-      "defaultModel": {
-        "toast": {
-          "updated": "Standardmodell im Bereich {{modelType}} aktualisiert!",
-          "updateFailed": "Standardmodell im Bereich {{modelType}} konnte nicht festgelegt werden. Bitte versuche es erneut."
-        },
-        "loading": "Wird geladen...",
-        "placeholder": "Modell auswählen..."
-      },
-      "changeDefaultDialog": {
-        "title": "Standardmodell ändern",
-        "description": "Möchtest du \"{{modelName}}\" wirklich als Standardmodell im Bereich {{modelType}} festlegen?",
-        "cancel": "Abbrechen",
-        "confirm": "Standard ändern"
       },
       "providers": {
         "openRouter": "OpenRouter",
@@ -1189,13 +1205,8 @@
         "title": "Synchronisierte Modelle",
         "toast": {
           "removed": "Modell erfolgreich entfernt!",
-          "removeFailed": "Modell konnte nicht entfernt werden. Bitte versuche es erneut.",
-          "defaultLanguageUpdated": "Standard-Sprachmodell aktualisiert!",
-          "defaultLanguageFailed": "Standard-Sprachmodell konnte nicht festgelegt werden. Bitte versuche es erneut.",
-          "defaultEmbeddingUpdated": "Standard-Embedding-Modell aktualisiert!",
-          "defaultEmbeddingFailed": "Standard-Embedding-Modell konnte nicht festgelegt werden. Bitte versuche es erneut."
+          "removeFailed": "Modell konnte nicht entfernt werden. Bitte versuche es erneut."
         },
-        "errorDefaultRemove": "Bitte wähle ein anderes Modell als Standard aus, bevor du dieses Modell entfernst.",
         "empty": {
           "title": "Noch keine Modelle synchronisiert.",
           "description": "Verbinde dich mit einem Anbieter und synchronisiere Modelle, um sie hier zu sehen."
@@ -1207,8 +1218,6 @@
           "context": "Kontext",
           "actions": "Aktionen",
           "unknown": "Unbekannt",
-          "currentDefault": "Aktuelles Standardmodell",
-          "setDefault": "Als Standardmodell festlegen",
           "remove": "Modell entfernen"
         },
         "deleteDialog": {
@@ -1216,10 +1225,6 @@
           "description": "Möchtest du \"{{modelName}}\" wirklich aus deinen synchronisierten Modellen entfernen? Diese Aktion kann nicht rückgängig gemacht werden.",
           "cancel": "Abbrechen",
           "confirm": "Modell entfernen"
-        },
-        "errorDialog": {
-          "title": "Modell kann nicht entfernt werden",
-          "confirm": "OK"
         }
       },
       "syncDialog": {
@@ -1260,6 +1265,7 @@
         },
         "actions": {
           "downloadTitle": "Klicken zum Herunterladen",
+          "downloadAria": "{{modelName}} herunterladen",
           "cancelDownloadTitle": "Klicken, um den Download abzubrechen",
           "cancelDownloadAria": "Download von {{modelName}} abbrechen",
           "deleteTitle": "Klicken, um das Modell zu löschen",
@@ -1290,6 +1296,38 @@
           "loginStartFailed": "Anmeldevorgang konnte nicht gestartet werden",
           "downloadFailed": "Download fehlgeschlagen: {{message}}",
           "loginSuccess": "Anmeldung erfolgreich!"
+        },
+        "loadAtStartup": {
+          "label": "Spracherkennungsmodell beim Start laden",
+          "description": "Lädt das lokale Spracherkennungsmodell beim Start von Amical für schnellere Transkription."
+        }
+      },
+      "language": {
+        "tabs": {
+          "local": "Lokal",
+          "providers": "Anbieter"
+        },
+        "formattingModel": {
+          "description": "Füge hier Modelle hinzu. Unter Diktat › Formatierung wählst du, welches verwendet wird.",
+          "change": "Ändern",
+          "none": "Keins"
+        },
+        "local": {
+          "description": "Lade ein Modell herunter, um deine Diktate auf diesem Computer zu formatieren.",
+          "table": {
+            "quality": "Qualität"
+          },
+          "footnote": "Wird zum Formatieren verwendet. Benötigt während der Nutzung etwa 3 GB freien Arbeitsspeicher.",
+          "keepInMemory": {
+            "label": "Im Arbeitsspeicher behalten",
+            "description": "Entladen gibt Arbeitsspeicher frei. Das Modell wird wieder geladen, wenn du ein Diktat startest.",
+            "options": {
+              "always": "Immer (beim Start laden)",
+              "minutes10": "Nach 10 Minuten entladen",
+              "minutes30": "Nach 30 Minuten entladen",
+              "hour1": "Nach 1 Stunde entladen"
+            }
+          }
         }
       }
     }

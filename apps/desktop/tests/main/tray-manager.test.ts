@@ -8,7 +8,10 @@ import {
   it,
   vi,
 } from "vitest";
-import { TrayManager } from "@main/managers/tray-manager";
+import {
+  TrayManager,
+  type TrayDependencies,
+} from "@main/managers/tray-manager";
 import type { WindowManager } from "@main/core/window-manager";
 import { app, Menu, Tray } from "electron";
 
@@ -29,6 +32,15 @@ afterAll(() => {
   setPlatform(originalPlatform);
 });
 
+const createTrayDependencies = (): TrayDependencies => ({
+  settingsService: Object.assign(new EventEmitter(), {
+    getShortcuts: vi.fn(async () => ({ pushToTalk: [] })),
+  }) as unknown as TrayDependencies["settingsService"],
+  recordingLifecycle: {} as TrayDependencies["recordingLifecycle"],
+  autoUpdaterService: {} as TrayDependencies["autoUpdaterService"],
+  checkForUpdates: vi.fn(),
+});
+
 const createWindowManager = (onboardingOpen = false) => {
   const onboardingWindow = onboardingOpen
     ? {
@@ -40,7 +52,11 @@ const createWindowManager = (onboardingOpen = false) => {
     : null;
   return {
     windowManager: {
-      getOnboardingWindow: vi.fn(() => onboardingWindow),
+      focusOnboardingWindow: vi.fn(() => {
+        onboardingWindow?.show();
+        onboardingWindow?.focus();
+        return Boolean(onboardingWindow);
+      }),
       createOrShowMainWindow: vi.fn(async () => undefined),
     } as unknown as WindowManager,
     onboardingWindow,
@@ -59,11 +75,16 @@ describe("TrayManager icon activation", () => {
   it.each([false, true])(
     "identifies the tray and scopes quit to this app (packaged=%s)",
     async (packaged) => {
+      setPlatform("linux");
       Reflect.set(app, "isPackaged", packaged);
       Reflect.set(process, "resourcesPath", "/test/resources");
       const tooltip = vi.spyOn(Tray.prototype, "setToolTip");
       const { windowManager } = createWindowManager();
-      await TrayManager.getInstance().initialize(windowManager, "en");
+      await TrayManager.getInstance().initialize(
+        windowManager,
+        "en",
+        createTrayDependencies(),
+      );
       expect(tooltip).toHaveBeenCalledWith(
         packaged ? "Amical" : `AmicalDev (${app.getVersion()})`,
       );
@@ -83,7 +104,7 @@ describe("TrayManager icon activation", () => {
     setPlatform("linux");
     const { windowManager } = createWindowManager();
     const manager = TrayManager.getInstance();
-    await manager.initialize(windowManager, "en");
+    await manager.initialize(windowManager, "en", createTrayDependencies());
 
     const tray = trayOf(manager);
     expect(tray.listenerCount("click")).toBe(1);
@@ -99,7 +120,7 @@ describe("TrayManager icon activation", () => {
     setPlatform("win32");
     const { windowManager } = createWindowManager();
     const manager = TrayManager.getInstance();
-    await manager.initialize(windowManager, "en");
+    await manager.initialize(windowManager, "en", createTrayDependencies());
 
     const tray = trayOf(manager);
     expect(tray.listenerCount("click")).toBe(1);
@@ -116,7 +137,7 @@ describe("TrayManager icon activation", () => {
     setPlatform("linux");
     const { windowManager, onboardingWindow } = createWindowManager(true);
     const manager = TrayManager.getInstance();
-    await manager.initialize(windowManager, "en");
+    await manager.initialize(windowManager, "en", createTrayDependencies());
 
     await manager.openConsole("test");
 

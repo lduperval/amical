@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { RecordingMode, RecordingState } from "../../types/recording";
 import type {
   WidgetNotification,
+  WidgetNotificationAction,
   WidgetNotificationConfig,
   LocalizedText,
 } from "../../types/widget-notification";
@@ -32,6 +33,7 @@ import {
   settleObligation,
 } from "../../main/telemetry/dictation-trace";
 import { vocabularyLearningNotifications } from "../../services/vocabulary-learning/notifications";
+import { bluetoothMicNotices } from "../../services/bluetooth-mic-notice";
 
 function recordCaptureTimings(
   sessionId: string,
@@ -66,6 +68,17 @@ function requireLifecycle(ctx: {
   return lifecycle;
 }
 
+const PREVIEW_MAX_CHARS = 160;
+
+/** The start of the transcript on one line. Counts code points, so the cut
+ * never splits a surrogate pair. */
+function transcriptPreview(transcript: string): string {
+  const chars = Array.from(transcript.replace(/\s+/g, " ").trim());
+  return chars.length > PREVIEW_MAX_CHARS
+    ? `${chars.slice(0, PREVIEW_MAX_CHARS).join("").trimEnd()}…`
+    : chars.join("");
+}
+
 function toStateUpdate(
   snapshot: LifecycleSnapshot<LifecycleSessionMeta>,
 ): RecordingStateUpdate {
@@ -98,7 +111,7 @@ export const recordingRouter = createRouter({
 
   // Copy runs here, not in the widget: the widget window is never focused
   // (focusable: false), so navigator.clipboard rejects there.
-  copyDraft: procedure.input(z.string()).mutation(({ input }) => {
+  copyText: procedure.input(z.string()).mutation(({ input }) => {
     clipboard.writeText(input);
   }),
 
@@ -210,6 +223,19 @@ export const recordingRouter = createRouter({
         const memberAtCap =
           config === ERROR_CODE_CONFIG[ErrorCodes.QUOTA_EXCEEDED] &&
           ctx.services.usageService.get()?.billing.canManage === false;
+        // A missed paste shows the start of the transcript and gets Copy
+        // with the full text.
+        const preview =
+          data.transcript === undefined
+            ? undefined
+            : transcriptPreview(data.transcript);
+        const copyAction: WidgetNotificationAction | undefined =
+          data.transcript === undefined
+            ? undefined
+            : {
+                label: { key: "widget.notifications.action.copy" },
+                command: { kind: "copyText", text: data.transcript },
+              };
 
         emit.next({
           id: uuid(),
@@ -218,12 +244,13 @@ export const recordingRouter = createRouter({
           description,
           // "Your recording is saved" must not show when the failure sealed
           // before any recording began (refusals, STARTING fast-fails).
-          subDescription: data.noRecording ? undefined : config.subDescription,
+          subDescription:
+            preview ?? (data.noRecording ? undefined : config.subDescription),
           errorCode: data.errorCode,
           traceId: data.traceId,
-          primaryAction: memberAtCap
-            ? config.secondaryAction
-            : config.primaryAction,
+          primaryAction:
+            copyAction ??
+            (memberAtCap ? config.secondaryAction : config.primaryAction),
           secondaryAction: memberAtCap ? undefined : config.secondaryAction,
           timestamp: Date.now(),
         });
@@ -235,9 +262,14 @@ export const recordingRouter = createRouter({
       const unsubscribeLearned = vocabularyLearningNotifications.onLearned(
         (notification) => emit.next(notification),
       );
+      // Third source: the Bluetooth-mic tip.
+      const unsubscribeBluetooth = bluetoothMicNotices.onNotice(
+        (notification) => emit.next(notification),
+      );
       return () => {
         unsubscribeLifecycle();
         unsubscribeLearned();
+        unsubscribeBluetooth();
       };
     });
   }),

@@ -12,31 +12,32 @@ const processingMocks = vi.hoisted(() => ({
   buildWhisperPrompt: vi.fn(),
 }));
 
-vi.mock(
-  "../../src/pipeline/providers/transcription/simple-fork-wrapper",
-  () => ({
-    SimpleForkWrapper: class {
-      constructor(workerPath: string, nodeBinaryPath: string) {
-        workerMocks.construct(workerPath, nodeBinaryPath);
-      }
+vi.mock("../../src/pipeline/utils/simple-fork-wrapper", () => ({
+  SimpleForkWrapper: class {
+    constructor(workerFileName: string) {
+      workerMocks.construct(workerFileName);
+    }
 
-      initialize() {
-        return workerMocks.initialize();
-      }
+    initialize() {
+      return workerMocks.initialize();
+    }
 
-      exec(method: string, args: unknown[]) {
-        return workerMocks.exec(method, args);
-      }
+    exec(method: string, args: unknown[]) {
+      return workerMocks.exec(method, args);
+    }
 
-      terminate() {
-        return workerMocks.terminate();
-      }
-    },
-  }),
-);
+    terminate() {
+      return workerMocks.terminate();
+    }
+  },
+}));
+
+vi.mock("../../src/pipeline/utils/local-gpu-policy", () => ({
+  resolveLocalGpuDecision: async () => ({ useGpu: true, reason: "test" }),
+}));
 
 vi.mock("../../src/utils/os-version", () => ({
-  isLocalTranscriptionSupported: () => true,
+  isLocalModelSupported: () => true,
 }));
 
 vi.mock("electron", () => ({
@@ -110,7 +111,10 @@ describe("WhisperProvider sessions", () => {
       ),
     };
     return {
-      provider: new WhisperProvider(modelService as unknown as ModelService),
+      provider: new WhisperProvider(
+        modelService as unknown as ModelService,
+        vi.fn(),
+      ),
       modelService,
       selectBestAvailableModel(path: string) {
         bestAvailableModel = { localPath: path };
@@ -209,7 +213,7 @@ describe("WhisperProvider sessions", () => {
     for (const decodeIndex of decodeIndexes) {
       expect(calls[decodeIndex - 1]).toEqual([
         "initializeModel",
-        ["/models/a.bin", "whisper"],
+        ["/models/a.bin", "whisper", true],
       ]);
     }
   });
@@ -238,6 +242,7 @@ describe("WhisperProvider sessions", () => {
     expect(workerMocks.exec).toHaveBeenCalledWith("initializeModel", [
       "/models/parakeet-tdt-0.6b-v3",
       "parakeet",
+      true,
     ]);
   });
 
@@ -580,6 +585,7 @@ describe("WhisperProvider sessions", () => {
     expect(workerMocks.exec).not.toHaveBeenCalledWith("initializeModel", [
       "/models/b.bin",
       "whisper",
+      true,
     ]);
 
     releaseDecode();
@@ -588,6 +594,7 @@ describe("WhisperProvider sessions", () => {
     expect(workerMocks.exec).toHaveBeenCalledWith("initializeModel", [
       "/models/b.bin",
       "whisper",
+      true,
     ]);
   });
 
