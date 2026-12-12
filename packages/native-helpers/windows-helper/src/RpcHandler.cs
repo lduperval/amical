@@ -96,6 +96,7 @@ namespace WindowsHelper
             accessibilityService = new AccessibilityService(clipboardService);
             editWatchService = new EditWatchService();
             var audioService = new AudioService();
+            audioService.WarmUpOutput();
             var mediaPlayback = new MediaPlaybackService(LogToStderr);
             recordingAmbianceController = new RecordingAmbianceController(
                 audioService.PlaySound,
