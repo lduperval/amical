@@ -1,0 +1,106 @@
+.dictation-avatar {
+  --avatar-lift: 0px;
+  --avatar-stretch: 1;
+  --avatar-face: 0%;
+  display: block;
+  flex: none;
+  position: relative;
+  pointer-events: none;
+}
+
+.dictation-avatar-body,
+.dictation-avatar-sprite {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.dictation-avatar-sprite {
+  background-position: center top;
+  background-repeat: no-repeat;
+  background-size: 100% auto;
+  image-rendering: pixelated;
+  animation: dictation-avatar-blink 4.4s step-end infinite;
+  transform: translateY(var(--avatar-lift)) scaleY(var(--avatar-stretch));
+  transform-origin: center bottom;
+  transition: transform 130ms ease-out;
+}
+
+.dictation-avatar[data-pose="speaking"] {
+  --avatar-lift: -3px;
+  --avatar-stretch: 1.07;
+  --avatar-face: calc(100% / 3);
+}
+
+.dictation-avatar[data-pose="loud"] {
+  --avatar-lift: -7px;
+  --avatar-stretch: 1.13;
+  --avatar-face: calc(200% / 3);
+}
+
+.dictation-avatar-body {
+  animation: dictation-avatar-hover 2.8s ease-in-out infinite;
+}
+
+.dictation-avatar::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 29%;
+  width: 7%;
+  aspect-ratio: 1;
+  background: #fbe588;
+  box-shadow: 0 0 6px #fbe58890;
+  animation: dictation-avatar-spark 3.2s ease-in-out infinite;
+}
+
+/* Only the recording widget is shown by explicitly enabling the avatar. */
+@media (prefers-reduced-motion: reduce) {
+  .dictation-avatar:not([data-during-dictation]) {
+    .dictation-avatar-body,
+    .dictation-avatar-sprite {
+      animation: none;
+    }
+
+    &::after {
+      display: none;
+    }
+  }
+}
+
+@keyframes dictation-avatar-hover {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes dictation-avatar-blink {
+  0%,
+  76%,
+  100% {
+    background-position: center var(--avatar-face);
+  }
+  73% {
+    background-position: center bottom;
+  }
+}
+
+@keyframes dictation-avatar-spark {
+  0%,
+  100% {
+    transform: translate(-640%, 80%);
+    opacity: 0.4;
+  }
+  25% {
+    transform: translate(-230%, -180%);
+    opacity: 1;
+  }
+  57% {
+    transform: translate(490%, -115%);
+    opacity: 0.95;
+  }
+  78% {
+    transform: translate(390%, 260%);
+    opacity: 0;
+  }
+}

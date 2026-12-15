@@ -582,6 +582,10 @@
         "label": "Beim Anmelden starten",
         "description": "Anwendung automatisch beim Anmelden starten"
       },
+      "showDictationAvatar": {
+        "label": "Diktieravatar",
+        "description": "Zeigt im Diktier-Widget einen Pixel-Art-Avatar, der auf deine Stimme reagiert."
+      },
       "showWidgetWhileInactive": {
         "label": "Widget bei Inaktivität anzeigen",
         "description": "Widget auch dann auf dem Bildschirm anzeigen, wenn nicht aufgenommen wird"

@@ -10,6 +10,8 @@ import { useWidgetFeed } from "../../hooks/useWidgetFeed";
 import { useCardPresence } from "../../hooks/useCardPresence";
 import { WidgetFeedCard } from "../../components/WidgetFeedCard";
 import { useRecording } from "@/hooks/useRecording";
+import { useState } from "react";
+import { api } from "@/trpc/react";
 
 export function WidgetPage() {
   // Hosted at the widget root (always mounted) so the mic keeps capturing
@@ -17,6 +19,13 @@ export function WidgetPage() {
   // what lets you re-dictate while a draft preview is open without losing audio.
   const recording = useRecording();
   const draft = useDraftReview();
+  const [showDictationAvatar, setShowDictationAvatar] = useState(false);
+  api.settings.dictationAvatarPreference.useSubscription(undefined, {
+    onData: setShowDictationAvatar,
+    onError: (error) => {
+      console.error("Dictation avatar preference subscription error", error);
+    },
+  });
 
   // Pass the live recording state so a new press clears any stale notification
   // toast from the previous session before it can bleed into this recording.
@@ -67,6 +76,7 @@ export function WidgetPage() {
       )}
       <FloatingButton
         recordingStatus={recording.recordingStatus}
+        showDictationAvatar={showDictationAvatar}
         audioLevelRef={recording.audioLevelRef}
         startRecording={recording.startRecording}
         stopRecording={recording.stopRecording}

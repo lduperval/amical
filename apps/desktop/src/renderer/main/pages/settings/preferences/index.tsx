@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { DictationAvatar } from "@/components/DictationAvatar";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -208,6 +209,44 @@ export default function PreferencesSettingsPage() {
                 checked={showWidgetWhileInactive}
                 onCheckedChange={handleShowWidgetWhileInactiveChange}
                 disabled={updatePreferencesMutation.isPending}
+              />
+            </div>
+
+            <Separator />
+
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-zinc-900">
+                  <DictationAvatar size={40} />
+                </div>
+                <div className="space-y-1">
+                  <Label
+                    htmlFor="show-dictation-avatar"
+                    className="text-base font-medium text-foreground"
+                  >
+                    {t("settings.preferences.showDictationAvatar.label")}
+                  </Label>
+                  <p
+                    id="show-dictation-avatar-description"
+                    className="text-xs text-muted-foreground"
+                  >
+                    {t("settings.preferences.showDictationAvatar.description")}
+                  </p>
+                </div>
+              </div>
+              <Switch
+                id="show-dictation-avatar"
+                aria-describedby="show-dictation-avatar-description"
+                checked={preferencesQuery.data?.showDictationAvatar ?? false}
+                onCheckedChange={(checked) =>
+                  updatePreferencesMutation.mutate({
+                    showDictationAvatar: checked,
+                  })
+                }
+                disabled={
+                  preferencesQuery.isLoading ||
+                  updatePreferencesMutation.isPending
+                }
               />
             </div>
 

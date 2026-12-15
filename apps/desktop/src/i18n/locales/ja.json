@@ -582,6 +582,10 @@
         "label": "ログイン時に起動",
         "description": "ログイン時にアプリケーションを自動的に起動"
       },
+      "showDictationAvatar": {
+        "label": "音声入力アバター",
+        "description": "音声入力ウィジェットに、声に反応するドット絵のアバターを表示します。"
+      },
       "showWidgetWhileInactive": {
         "label": "非アクティブ時もウィジェットを表示",
         "description": "録音していない時も画面上にウィジェットを表示し続ける"
