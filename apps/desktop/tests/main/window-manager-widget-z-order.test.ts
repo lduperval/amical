@@ -198,6 +198,27 @@ describe("WindowManager widget z-order recovery", () => {
     expect(bounds).toEqual({ x: 640, y: 688, width: 640, height: 320 });
   });
 
+  it("keeps the pill anchored when a mascot grows the compact Linux window", () => {
+    Object.defineProperty(process, "platform", {
+      configurable: true,
+      value: "linux",
+    });
+    const manager = createManager();
+    Reflect.set(manager, "widgetEdgeInset", 0);
+    Reflect.set(manager, "linuxWindowingMode", "wayland");
+    Reflect.set(manager, "widgetPosition", { xRatio: 0.5, yRatio: 0.8 });
+    const workArea = { x: 0, y: 0, width: 1920, height: 1032 };
+    const boundsFor = Reflect.get(manager, "getWidgetBoundsForWorkArea");
+
+    manager.setWidgetControlSize({ width: 112, height: 24 });
+    const idle = boundsFor.call(manager, workArea);
+    manager.setWidgetControlSize({ width: 112, height: 92 });
+    const recording = boundsFor.call(manager, workArea);
+
+    expect(recording.height).toBe(idle.height + 68);
+    expect(recording.y + recording.height).toBe(idle.y + idle.height);
+  });
+
   it("follows the cursor after it settles on another display", () => {
     vi.useFakeTimers();
     Object.defineProperty(process, "platform", {

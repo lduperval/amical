@@ -120,6 +120,7 @@ const buildDefaultSettings = (): AppSettingsData => ({
   preferences: {
     launchAtLogin: true,
     showWidgetWhileInactive: true,
+    showDictationAvatar: false,
     showInDock: true,
     muteSystemAudio: true,
     muteDictationSounds: false,

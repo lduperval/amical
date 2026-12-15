@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RecordingStatus } from "@/hooks/useRecording";
 
 vi.mock("@/components/RippleWaveform", () => ({
-  RippleWaveform: () => null,
+  RippleWaveform: () =>
+    React.createElement("span", { "data-testid": "waveform" }),
 }));
 
 const mocks = vi.hoisted(() => ({
@@ -56,6 +57,7 @@ import { FloatingButton } from "@/renderer/widget/pages/widget/components/Floati
 
 afterEach(() => {
   vi.clearAllMocks();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   mocks.linuxWindowingMode = undefined;
@@ -66,6 +68,69 @@ afterEach(() => {
 });
 
 describe("FloatingButton recording triggers", () => {
+  it("uses the voice-reactive avatar only in regular dictation when enabled", () => {
+    vi.useFakeTimers();
+    const recordingStatus: RecordingStatus = {
+      sessionId: "session-1",
+      state: "recording",
+      mode: "ptt",
+      isDraft: false,
+      stopKind: "none",
+      stopOrigin: "none",
+    };
+    const audioLevelRef = { current: 0 };
+    const props = {
+      recordingStatus,
+      audioLevelRef,
+      startRecording: vi.fn(),
+      stopRecording: vi.fn(),
+      dismissRecording: vi.fn(),
+      hintAllowed: true,
+    };
+    const view = render(React.createElement(FloatingButton, props));
+    expect(screen.getByTestId("waveform")).toBeTruthy();
+
+    view.rerender(
+      React.createElement(FloatingButton, {
+        ...props,
+        showDictationAvatar: true,
+      }),
+    );
+    expect(screen.queryByTestId("waveform")).toBeNull();
+    const avatar = view.container.querySelector<HTMLElement>("[data-pose]");
+    expect(avatar?.dataset.pose).toBe("quiet");
+    expect(avatar?.style.width).toBe("60px");
+    expect(avatar?.dataset.duringDictation).toBe("true");
+
+    audioLevelRef.current = 0.3;
+    vi.advanceTimersByTime(80);
+    expect(avatar?.dataset.pose).toBe("speaking");
+    audioLevelRef.current = 0.7;
+    vi.advanceTimersByTime(80);
+    expect(avatar?.dataset.pose).toBe("loud");
+    const finish = screen.getByRole("button", {
+      name: "widget.controls.finish",
+    });
+    expect(
+      avatar!.compareDocumentPosition(finish) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "widget.controls.cancel" }),
+    ).toBeTruthy();
+
+    view.rerender(
+      React.createElement(FloatingButton, {
+        ...props,
+        recordingStatus: { ...recordingStatus, isDraft: true },
+        showDictationAvatar: true,
+      }),
+    );
+    expect(screen.getByTestId("waveform")).toBeTruthy();
+    expect(avatar?.isConnected).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("reports the actual pill size initially and when its dimensions change", () => {
     Object.defineProperty(window, "electronAPI", {
       configurable: true,

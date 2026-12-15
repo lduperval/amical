@@ -582,6 +582,10 @@
         "label": "Iniciar al iniciar sesión",
         "description": "Iniciar la aplicación automáticamente al iniciar sesión"
       },
+      "showDictationAvatar": {
+        "label": "Avatar de dictado",
+        "description": "Muestra un avatar de pixel art que reacciona a tu voz en el widget de dictado."
+      },
       "showWidgetWhileInactive": {
         "label": "Mostrar widget mientras está inactivo",
         "description": "Mantener el widget visible en pantalla cuando no se está grabando"

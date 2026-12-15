@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, type RefObject } from "react";
 import { NotebookPen, Check, X, Pencil, GripVertical } from "lucide-react";
 import { RippleWaveform } from "@/components/RippleWaveform";
+import { DictationAvatar } from "@/components/DictationAvatar";
 import type { RecordingStatus } from "@/hooks/useRecording";
 import { useFeatureFlag } from "@/hooks/useFeatureFlag";
 import { api } from "@/trpc/react";
@@ -73,6 +74,7 @@ const ProcessingIndicator: React.FC<{ isDraft?: boolean }> = ({ isDraft }) => (
 
 interface FloatingButtonProps {
   recordingStatus: RecordingStatus;
+  showDictationAvatar?: boolean;
   audioLevelRef: RefObject<number>;
   startRecording: () => Promise<void>;
   stopRecording: () => Promise<void>;
@@ -83,6 +85,7 @@ interface FloatingButtonProps {
 
 export const FloatingButton: React.FC<FloatingButtonProps> = ({
   recordingStatus,
+  showDictationAvatar = false,
   audioLevelRef,
   startRecording,
   stopRecording,
@@ -178,6 +181,7 @@ export const FloatingButton: React.FC<FloatingButtonProps> = ({
   const isNoteWindowEnabled = noteWindowFeatureFlag.enabled;
   // Draft (instruct) session: show a distinct indicator while dictating + processing.
   const isDraft = recordingStatus.isDraft;
+  const showAvatar = showDictationAvatar && isRecording && !isDraft;
 
   // Track when recording state changes to "recording" after a click
   useEffect(() => {
@@ -416,7 +420,9 @@ export const FloatingButton: React.FC<FloatingButtonProps> = ({
           </div>
           <div className="justify-center items-center flex flex-1 gap-1 min-w-0">
             {isDraft && <DraftPen />}
-            <RippleWaveform levelRef={audioLevelRef} isRecording />
+            {!showAvatar && (
+              <RippleWaveform levelRef={audioLevelRef} isRecording />
+            )}
           </div>
           <div className="h-full items-center flex mr-[5px]">
             <StopButton
@@ -455,9 +461,8 @@ export const FloatingButton: React.FC<FloatingButtonProps> = ({
     );
   };
 
-  return (
+  const control = (
     <div
-      ref={controlRef}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       onPointerDown={handleDragPointerDown}
@@ -474,7 +479,7 @@ export const FloatingButton: React.FC<FloatingButtonProps> = ({
         ${sizeClass}
         bg-black/70 rounded-[24px] backdrop-blur-md ring-[1px] ring-black/60 shadow-[0px_0px_15px_0px_rgba(0,0,0,0.40)]
         before:content-[''] before:absolute before:inset-[1px] before:rounded-[23px] before:outline before:outline-white/15 before:pointer-events-none
-        ${isLinux ? "mb-[5px]" : "mb-2"} ${isDragging ? "cursor-grabbing" : "cursor-pointer"} select-none
+        ${isDragging ? "cursor-grabbing" : "cursor-pointer"} select-none
       `}
       style={{ pointerEvents: "auto" }}
     >
@@ -502,6 +507,26 @@ export const FloatingButton: React.FC<FloatingButtonProps> = ({
           {renderWidgetContent()}
         </div>
       )}
+    </div>
+  );
+
+  return (
+    <div
+      ref={controlRef}
+      className={`pointer-events-none flex shrink-0 flex-col items-center ${isLinux ? "mb-[5px]" : "mb-2"}`}
+    >
+      {showAvatar && (
+        <div className="relative z-10 -mb-2 flex h-[76px] items-end justify-center">
+          <DictationAvatar
+            size={60}
+            duringDictation
+            levelRef={
+              recordingStatus.state === "recording" ? audioLevelRef : undefined
+            }
+          />
+        </div>
+      )}
+      {control}
     </div>
   );
 };

@@ -582,6 +582,10 @@
         "label": "登入時啟動",
         "description": "在您登入時自動啟動應用程式"
       },
+      "showDictationAvatar": {
+        "label": "聽寫虛擬角色",
+        "description": "在聽寫小工具中顯示會對你聲音做出反應的像素風角色。"
+      },
       "showWidgetWhileInactive": {
         "label": "閒置時顯示小工具",
         "description": "未錄音時讓小工具保留在螢幕上"

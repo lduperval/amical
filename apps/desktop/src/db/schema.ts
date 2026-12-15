@@ -420,6 +420,7 @@ export interface AppSettingsData {
     launchAtLogin?: boolean;
     minimizeToTray?: boolean;
     showWidgetWhileInactive?: boolean;
+    showDictationAvatar?: boolean;
     showInDock?: boolean;
     muteSystemAudio?: boolean;
     muteDictationSounds?: boolean;

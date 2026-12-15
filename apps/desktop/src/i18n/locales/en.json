@@ -579,6 +579,10 @@
         "label": "Launch at login",
         "description": "Automatically start the application when you log in"
       },
+      "showDictationAvatar": {
+        "label": "Dictation avatar",
+        "description": "Show a pixel-art avatar that reacts to your voice in the dictation widget."
+      },
       "showWidgetWhileInactive": {
         "label": "Keep record bubble on screen at all times",
         "description": "Keep the widget visible on screen when not recording"

@@ -76,6 +76,7 @@ const AppPreferencesSchema = z.object({
   launchAtLogin: z.boolean().optional(),
   minimizeToTray: z.boolean().optional(),
   showWidgetWhileInactive: z.boolean().optional(),
+  showDictationAvatar: z.boolean().optional(),
   showInDock: z.boolean().optional(),
   muteSystemAudio: z.boolean().optional(),
   muteDictationSounds: z.boolean().optional(),
@@ -475,6 +476,45 @@ export const settingsRouter = createRouter({
         active = false;
         settingsService.off("preferences-changed", handlePreferencesChanged);
         windowManager.off("widget-temporary-hide-changed", emitVisibility);
+      };
+    });
+  }),
+
+  // Includes the stored value and changes from the settings window.
+  // eslint-disable-next-line deprecation/deprecation
+  dictationAvatarPreference: procedure.subscription(({ ctx }) => {
+    return observable<boolean>((emit) => {
+      const settingsService = ctx.services.settingsService;
+      let active = true;
+      let receivedUpdate = false;
+
+      const handlePreferencesChanged = ({
+        changes,
+      }: {
+        changes: Partial<AppPreferences>;
+      }) => {
+        if (changes.showDictationAvatar !== undefined) {
+          receivedUpdate = true;
+          emit.next(changes.showDictationAvatar);
+        }
+      };
+
+      settingsService.on("preferences-changed", handlePreferencesChanged);
+      void settingsService
+        .getPreferences()
+        .then(({ showDictationAvatar }) => {
+          if (active && !receivedUpdate) emit.next(showDictationAvatar);
+        })
+        .catch((error) => {
+          ctx.logger?.main.error(
+            "Failed to load dictation avatar preference",
+            error,
+          );
+        });
+
+      return () => {
+        active = false;
+        settingsService.off("preferences-changed", handlePreferencesChanged);
       };
     });
   }),

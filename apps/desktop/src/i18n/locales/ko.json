@@ -582,6 +582,10 @@
         "label": "로그인 시 시작",
         "description": "컴퓨터에 로그인할 때 앱을 자동으로 시작합니다"
       },
+      "showDictationAvatar": {
+        "label": "받아쓰기 아바타",
+        "description": "받아쓰기 위젯에 목소리에 반응하는 픽셀 아트 아바타를 표시합니다."
+      },
       "showWidgetWhileInactive": {
         "label": "비활성 상태에서도 위젯 표시",
         "description": "녹음 중이 아닐 때도 화면에 위젯을 표시합니다"

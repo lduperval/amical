@@ -177,11 +177,9 @@ export class WindowManager extends EventEmitter {
         (process.platform === "linux"
           ? WindowManager.WIDGET_LINUX_PADDING
           : WindowManager.WIDGET_BOTTOM_MARGIN) -
-        Math.round(
-          (process.platform === "linux"
-            ? this.getWidgetControlSize().height
-            : WindowManager.WIDGET_IDLE_HEIGHT) / 2,
-        ),
+        // The mascot adds space above the pill. Anchor at the pill so the
+        // buttons stay in place as the compact Linux window changes height.
+        Math.round(WindowManager.WIDGET_IDLE_HEIGHT / 2),
     };
   }
 
