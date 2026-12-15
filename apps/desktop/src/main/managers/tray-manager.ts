@@ -291,10 +291,13 @@ export class TrayManager {
   }
 
   private getIconPath(): string {
-    // Use appropriate icon based on platform
-    const iconName = isWindows()
-      ? "tray.ico" // Windows uses a dedicated symbol at each display scale
-      : "iconTemplate.png"; // macOS uses template naming convention
+    // Linux panels show the PNG as-is, so use the full-color Amical icon.
+    let iconName = "iconTemplate.png";
+    if (isLinux()) {
+      iconName = "icon-32x32.png";
+    } else if (isWindows()) {
+      iconName = "tray.ico";
+    }
 
     if (app.isPackaged) {
       // When packaged, assets are placed next to the bundled resources path

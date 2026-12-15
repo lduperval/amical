@@ -13,7 +13,8 @@ import {
   type TrayDependencies,
 } from "@main/managers/tray-manager";
 import type { WindowManager } from "@main/core/window-manager";
-import { app, Menu, Tray } from "electron";
+import { app, Menu, nativeImage, Tray } from "electron";
+import { join } from "node:path";
 
 const originalPlatform = process.platform;
 const originalResourcesPath = process.resourcesPath;
@@ -84,6 +85,13 @@ describe("TrayManager icon activation", () => {
         windowManager,
         "en",
         createTrayDependencies(),
+      );
+      expect(nativeImage.createFromPath).toHaveBeenLastCalledWith(
+        join(
+          packaged ? process.resourcesPath : app.getAppPath(),
+          "assets",
+          "icon-32x32.png",
+        ),
       );
       expect(tooltip).toHaveBeenCalledWith(
         packaged ? "Amical" : `AmicalDev (${app.getVersion()})`,
