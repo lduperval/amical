@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="128" viewBox="0 0 32 128" shape-rendering="crispEdges">
+  <defs>
+    <g id="body">
+      <path fill="#221c3a" d="M5 5h4v2h3v2h8V7h3V5h4v7h2v10h-2v4h-4v2H9v-2H5v-4H3V12h2z"/>
+      <path fill="#f5ac60" d="M7 7h2v2h3v2h8V9h3V7h2v6h2v9h-2v3h-3v1H10v-1H7v-3H5v-9h2z"/>
+      <path fill="#f48389" d="M7 9h2v2h2v2H7z M23 9h2v4h-4v-2h2z"/>
+      <path fill="#bf683f" d="M14 11h4v2h-4z M6 17h3v2H6z M23 17h3v2h-3z"/>
+      <path fill="#fff0d2" d="M11 20h10v2h3v2h-3v2H11v-2H8v-2h3z"/>
+      <rect x="15" y="19" width="2" height="2" fill="#e67479"/>
+      <path fill="#8b5345" d="M5 20h5v1H5z M22 20h5v1h-5z M5 23h4v1H5z M23 23h4v1h-4z"/>
+    </g>
+    <g id="eyes"><path fill="#221c3a" d="M10 15h3v4h-3z M19 15h3v4h-3z"/></g>
+    <g id="blink"><path fill="#221c3a" d="M10 17h3v1h-3z M19 17h3v1h-3z"/></g>
+  </defs>
+  <g transform="translate(0 0)">
+    <use href="#body"/>
+    <use href="#eyes"/>
+    <path fill="#301e37" d="M14 22h4v1h-4z"/>
+  </g>
+  <g transform="translate(0 32)">
+    <use href="#body"/>
+    <use href="#eyes"/>
+    <path fill="#301e37" d="M14 22h4v3h-4z"/>
+  </g>
+  <g transform="translate(0 64)">
+    <use href="#body"/>
+    <use href="#eyes"/>
+    <path fill="#301e37" d="M13 22h6v4h-1v1h-4v-1h-1z"/><rect x="15" y="25" width="2" height="1" fill="#f7879c"/>
+  </g>
+  <g transform="translate(0 96)">
+    <use href="#body"/>
+    <use href="#blink"/>
+    <path fill="#301e37" d="M14 22h4v1h-4z"/>
+  </g>
+</svg>

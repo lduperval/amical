@@ -582,6 +582,14 @@
         "label": "登入時啟動",
         "description": "在您登入時自動啟動應用程式"
       },
+      "dictationAvatar": {
+        "character": "虛擬角色造型",
+        "original": "原始",
+        "cat": "貓",
+        "dog": "狗",
+        "octopus": "章魚",
+        "gnome": "地精"
+      },
       "showDictationAvatar": {
         "label": "聽寫虛擬角色",
         "description": "在聽寫小工具中顯示會對你聲音做出反應的像素風角色。"

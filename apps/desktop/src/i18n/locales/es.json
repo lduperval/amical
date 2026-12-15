@@ -582,6 +582,14 @@
         "label": "Iniciar al iniciar sesión",
         "description": "Iniciar la aplicación automáticamente al iniciar sesión"
       },
+      "dictationAvatar": {
+        "character": "Personaje del avatar",
+        "original": "Original",
+        "cat": "Gato",
+        "dog": "Perro",
+        "octopus": "Pulpo",
+        "gnome": "Gnomo"
+      },
       "showDictationAvatar": {
         "label": "Avatar de dictado",
         "description": "Muestra un avatar de pixel art que reacciona a tu voz en el widget de dictado."

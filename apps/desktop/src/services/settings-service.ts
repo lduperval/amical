@@ -2,6 +2,10 @@ import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { app } from "electron";
+import {
+  DEFAULT_DICTATION_AVATAR,
+  type DictationAvatarId,
+} from "../constants/dictation-avatars";
 import { EventEmitter } from "events";
 import { Effect, Layer } from "effect";
 import { SettingsServiceTag, EarlyRefsTag } from "../main/runtime/tags";
@@ -134,6 +138,7 @@ export interface AppPreferences {
   minimizeToTray: boolean;
   showWidgetWhileInactive: boolean;
   showDictationAvatar: boolean;
+  dictationAvatar: DictationAvatarId;
   showInDock: boolean;
   muteSystemAudio: boolean;
   muteDictationSounds: boolean;
@@ -613,6 +618,7 @@ export class SettingsService extends EventEmitter {
       minimizeToTray: preferences?.minimizeToTray ?? true,
       showWidgetWhileInactive: preferences?.showWidgetWhileInactive ?? true,
       showDictationAvatar: preferences?.showDictationAvatar ?? false,
+      dictationAvatar: preferences?.dictationAvatar ?? DEFAULT_DICTATION_AVATAR,
       showInDock: preferences?.showInDock ?? true,
       muteSystemAudio: preferences?.muteSystemAudio ?? true,
       muteDictationSounds: preferences?.muteDictationSounds ?? false,
@@ -644,6 +650,7 @@ export class SettingsService extends EventEmitter {
     // Emit change metadata for main-process and renderer listeners.
     this.emit("preferences-changed", {
       changes: preferences,
+      preferences: newPreferences,
       showInDockChanged: preferences.showInDock !== undefined,
       muteSystemAudioChanged: preferences.muteSystemAudio !== undefined,
     });

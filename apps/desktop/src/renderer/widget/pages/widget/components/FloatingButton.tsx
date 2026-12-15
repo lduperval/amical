@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, type RefObject } from "react";
 import { NotebookPen, Check, X, Pencil, GripVertical } from "lucide-react";
 import { RippleWaveform } from "@/components/RippleWaveform";
+import type { DictationAvatarId } from "@/constants/dictation-avatars";
 import { DictationAvatar } from "@/components/DictationAvatar";
 import type { RecordingStatus } from "@/hooks/useRecording";
 import { useFeatureFlag } from "@/hooks/useFeatureFlag";
@@ -75,6 +76,7 @@ const ProcessingIndicator: React.FC<{ isDraft?: boolean }> = ({ isDraft }) => (
 interface FloatingButtonProps {
   recordingStatus: RecordingStatus;
   showDictationAvatar?: boolean;
+  dictationAvatar?: DictationAvatarId;
   audioLevelRef: RefObject<number>;
   startRecording: () => Promise<void>;
   stopRecording: () => Promise<void>;
@@ -86,6 +88,7 @@ interface FloatingButtonProps {
 export const FloatingButton: React.FC<FloatingButtonProps> = ({
   recordingStatus,
   showDictationAvatar = false,
+  dictationAvatar,
   audioLevelRef,
   startRecording,
   stopRecording,
@@ -518,6 +521,7 @@ export const FloatingButton: React.FC<FloatingButtonProps> = ({
       {showAvatar && (
         <div className="relative z-10 -mb-2 flex h-[76px] items-end justify-center">
           <DictationAvatar
+            avatar={dictationAvatar}
             size={60}
             duringDictation
             levelRef={

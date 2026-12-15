@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import {
+  DEFAULT_DICTATION_AVATAR,
+  DICTATION_AVATARS,
+  type DictationAvatarId,
+} from "@/constants/dictation-avatars";
 import { DictationAvatar } from "@/components/DictationAvatar";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
@@ -35,6 +40,8 @@ export default function PreferencesSettingsPage() {
 
   // tRPC queries and mutations
   const preferencesQuery = api.settings.getPreferences.useQuery();
+  const selectedAvatar =
+    preferencesQuery.data?.dictationAvatar ?? DEFAULT_DICTATION_AVATAR;
   const uiSettingsQuery = api.settings.getUISettings.useQuery();
   const updatePreferencesMutation = api.settings.updatePreferences.useMutation({
     onSuccess: () => {
@@ -217,7 +224,7 @@ export default function PreferencesSettingsPage() {
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-zinc-900">
-                  <DictationAvatar size={40} />
+                  <DictationAvatar avatar={selectedAvatar} size={40} />
                 </div>
                 <div className="space-y-1">
                   <Label
@@ -248,6 +255,35 @@ export default function PreferencesSettingsPage() {
                   updatePreferencesMutation.isPending
                 }
               />
+            </div>
+
+            <Separator />
+
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="dictation-avatar-character">
+                {t("settings.preferences.dictationAvatar.character")}
+              </Label>
+              <Select
+                value={selectedAvatar}
+                onValueChange={(avatar: DictationAvatarId) =>
+                  updatePreferencesMutation.mutate({ dictationAvatar: avatar })
+                }
+                disabled={
+                  preferencesQuery.isLoading ||
+                  updatePreferencesMutation.isPending
+                }
+              >
+                <SelectTrigger id="dictation-avatar-character" className="w-40">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {DICTATION_AVATARS.map((avatar) => (
+                    <SelectItem key={avatar} value={avatar}>
+                      {t(`settings.preferences.dictationAvatar.${avatar}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             <Separator />

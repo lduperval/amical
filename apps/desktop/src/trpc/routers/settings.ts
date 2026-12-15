@@ -15,6 +15,7 @@ import {
 } from "../../constants/history-retention";
 import { supportedLocales } from "../../i18n/shared";
 import { LOCAL_LANGUAGE_MODEL_UNLOAD_MINUTES } from "../../constants/models";
+import { DICTATION_AVATARS } from "../../constants/dictation-avatars";
 import { getRelaunchArgs } from "../../main/launch-options";
 
 // FormatterConfig schema
@@ -77,6 +78,7 @@ const AppPreferencesSchema = z.object({
   minimizeToTray: z.boolean().optional(),
   showWidgetWhileInactive: z.boolean().optional(),
   showDictationAvatar: z.boolean().optional(),
+  dictationAvatar: z.enum(DICTATION_AVATARS).optional(),
   showInDock: z.boolean().optional(),
   muteSystemAudio: z.boolean().optional(),
   muteDictationSounds: z.boolean().optional(),
@@ -483,27 +485,41 @@ export const settingsRouter = createRouter({
   // Includes the stored value and changes from the settings window.
   // eslint-disable-next-line deprecation/deprecation
   dictationAvatarPreference: procedure.subscription(({ ctx }) => {
-    return observable<boolean>((emit) => {
+    type AvatarPreferences = Pick<
+      AppPreferences,
+      "showDictationAvatar" | "dictationAvatar"
+    >;
+    return observable<AvatarPreferences>((emit) => {
+      const publish = ({
+        showDictationAvatar,
+        dictationAvatar,
+      }: AvatarPreferences) =>
+        emit.next({ showDictationAvatar, dictationAvatar });
       const settingsService = ctx.services.settingsService;
       let active = true;
       let receivedUpdate = false;
 
       const handlePreferencesChanged = ({
         changes,
+        preferences,
       }: {
         changes: Partial<AppPreferences>;
+        preferences: AppPreferences;
       }) => {
-        if (changes.showDictationAvatar !== undefined) {
+        if (
+          changes.showDictationAvatar !== undefined ||
+          changes.dictationAvatar !== undefined
+        ) {
           receivedUpdate = true;
-          emit.next(changes.showDictationAvatar);
+          publish(preferences);
         }
       };
 
       settingsService.on("preferences-changed", handlePreferencesChanged);
       void settingsService
         .getPreferences()
-        .then(({ showDictationAvatar }) => {
-          if (active && !receivedUpdate) emit.next(showDictationAvatar);
+        .then((preferences) => {
+          if (active && !receivedUpdate) publish(preferences);
         })
         .catch((error) => {
           ctx.logger?.main.error(

@@ -1,3 +1,7 @@
+// @vitest-environment jsdom
+
+import React from "react";
+import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -51,6 +55,14 @@ vi.mock("@/hooks/useRecordingSettingsSync", () => ({
   useRecordingSettingsSync: vi.fn(),
 }));
 
+vi.mock("@/trpc/react", () => ({
+  api: {
+    settings: {
+      dictationAvatarPreference: { useSubscription: vi.fn() },
+    },
+  },
+}));
+
 vi.mock("@/renderer/widget/hooks/useHealPendingMicrophone", () => ({
   useHealPendingMicrophone: vi.fn(),
 }));
@@ -76,7 +88,7 @@ beforeEach(() => {
 
 describe("WidgetPage visibility composition", () => {
   it("passes recording, draft, and notification state to visibility policy", () => {
-    WidgetPage();
+    render(React.createElement(WidgetPage));
 
     expect(mocks.useWidgetNotifications).toHaveBeenCalledWith("idle");
     expect(mocks.useWidgetFeed).toHaveBeenCalledWith({

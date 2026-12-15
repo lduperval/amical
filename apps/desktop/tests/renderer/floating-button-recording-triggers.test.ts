@@ -4,6 +4,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RecordingStatus } from "@/hooks/useRecording";
+import catSprite from "@/components/dictation-avatars/cat.svg";
 
 vi.mock("@/components/RippleWaveform", () => ({
   RippleWaveform: () =>
@@ -94,10 +95,15 @@ describe("FloatingButton recording triggers", () => {
       React.createElement(FloatingButton, {
         ...props,
         showDictationAvatar: true,
+        dictationAvatar: "cat",
       }),
     );
     expect(screen.queryByTestId("waveform")).toBeNull();
     const avatar = view.container.querySelector<HTMLElement>("[data-pose]");
+    expect(
+      avatar?.querySelector<HTMLElement>(".dictation-avatar-sprite")?.style
+        .backgroundImage,
+    ).toBe(`url("${catSprite}")`);
     expect(avatar?.dataset.pose).toBe("quiet");
     expect(avatar?.style.width).toBe("60px");
     expect(avatar?.dataset.duringDictation).toBe("true");

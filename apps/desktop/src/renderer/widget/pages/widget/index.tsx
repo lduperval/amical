@@ -11,6 +11,10 @@ import { useCardPresence } from "../../hooks/useCardPresence";
 import { WidgetFeedCard } from "../../components/WidgetFeedCard";
 import { useRecording } from "@/hooks/useRecording";
 import { useState } from "react";
+import {
+  DEFAULT_DICTATION_AVATAR,
+  type DictationAvatarId,
+} from "@/constants/dictation-avatars";
 import { api } from "@/trpc/react";
 
 export function WidgetPage() {
@@ -19,9 +23,15 @@ export function WidgetPage() {
   // what lets you re-dictate while a draft preview is open without losing audio.
   const recording = useRecording();
   const draft = useDraftReview();
-  const [showDictationAvatar, setShowDictationAvatar] = useState(false);
+  const [avatarPreferences, setAvatarPreferences] = useState<{
+    showDictationAvatar: boolean;
+    dictationAvatar: DictationAvatarId;
+  }>({
+    showDictationAvatar: false,
+    dictationAvatar: DEFAULT_DICTATION_AVATAR,
+  });
   api.settings.dictationAvatarPreference.useSubscription(undefined, {
-    onData: setShowDictationAvatar,
+    onData: setAvatarPreferences,
     onError: (error) => {
       console.error("Dictation avatar preference subscription error", error);
     },
@@ -76,7 +86,7 @@ export function WidgetPage() {
       )}
       <FloatingButton
         recordingStatus={recording.recordingStatus}
-        showDictationAvatar={showDictationAvatar}
+        {...avatarPreferences}
         audioLevelRef={recording.audioLevelRef}
         startRecording={recording.startRecording}
         stopRecording={recording.stopRecording}

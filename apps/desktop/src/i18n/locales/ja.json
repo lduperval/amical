@@ -582,6 +582,14 @@
         "label": "ログイン時に起動",
         "description": "ログイン時にアプリケーションを自動的に起動"
       },
+      "dictationAvatar": {
+        "character": "アバターのキャラクター",
+        "original": "オリジナル",
+        "cat": "猫",
+        "dog": "犬",
+        "octopus": "タコ",
+        "gnome": "ノーム"
+      },
       "showDictationAvatar": {
         "label": "音声入力アバター",
         "description": "音声入力ウィジェットに、声に反応するドット絵のアバターを表示します。"

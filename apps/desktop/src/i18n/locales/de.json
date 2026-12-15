@@ -582,6 +582,14 @@
         "label": "Beim Anmelden starten",
         "description": "Anwendung automatisch beim Anmelden starten"
       },
+      "dictationAvatar": {
+        "character": "Avatarfigur",
+        "original": "Original",
+        "cat": "Katze",
+        "dog": "Hund",
+        "octopus": "Oktopus",
+        "gnome": "Gnom"
+      },
       "showDictationAvatar": {
         "label": "Diktieravatar",
         "description": "Zeigt im Diktier-Widget einen Pixel-Art-Avatar, der auf deine Stimme reagiert."

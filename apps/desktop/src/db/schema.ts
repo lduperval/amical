@@ -15,6 +15,7 @@ import {
 import type { RemoteConfig } from "@/types/remote-config";
 import type { HistoryRetentionPeriod } from "../constants/history-retention";
 import type { LocalLanguageModelUnloadMinutes } from "../constants/models";
+import type { DictationAvatarId } from "../constants/dictation-avatars";
 import type { DictationActivity } from "../types/activity";
 
 // Transcriptions table
@@ -421,6 +422,7 @@ export interface AppSettingsData {
     minimizeToTray?: boolean;
     showWidgetWhileInactive?: boolean;
     showDictationAvatar?: boolean;
+    dictationAvatar?: DictationAvatarId;
     showInDock?: boolean;
     muteSystemAudio?: boolean;
     muteDictationSounds?: boolean;

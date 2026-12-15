@@ -1,6 +1,6 @@
 # Create a custom dictation avatar
 
-Amical builds the dictation avatar from a single PNG sprite sheet. To use your own artwork, replace [the bundled robot](../apps/desktop/src/components/dictation-avatar.png) in the checkout before building the desktop app.
+In **Settings → Preferences**, choose Original, Cat, Dog, Octopus, or Gnome under **Avatar character**. To use your own artwork for **Original**, replace [the bundled robot](../apps/desktop/src/components/dictation-avatar.png) in the checkout before building the desktop app.
 
 ## Sprite sheet requirements
 
@@ -27,7 +27,7 @@ Amical renders each frame at **60 × 60 px** during dictation and **40 × 40 px*
 ## Replace and test it
 
 1. Export your sprite sheet as `apps/desktop/src/components/dictation-avatar.png`, replacing the bundled file in your checkout.
-2. Run or rebuild Amical from that checkout. Open **Settings → Preferences → Dictation avatar** to see the artwork and turn it on.
+2. Run or rebuild Amical from that checkout. Open **Settings → Preferences**, select **Original**, and turn on **Dictation avatar**.
 3. Start a regular dictation. Pause, speak at a normal level, and then speak a little louder. Check that all three voice poses stay aligned and that the blink appears during a longer dictation.
 
 The Settings preview follows the system's reduced-motion preference. Enabling the avatar enables its animation while you dictate.

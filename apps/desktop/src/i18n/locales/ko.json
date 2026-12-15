@@ -582,6 +582,14 @@
         "label": "로그인 시 시작",
         "description": "컴퓨터에 로그인할 때 앱을 자동으로 시작합니다"
       },
+      "dictationAvatar": {
+        "character": "아바타 캐릭터",
+        "original": "기본",
+        "cat": "고양이",
+        "dog": "강아지",
+        "octopus": "문어",
+        "gnome": "노움"
+      },
       "showDictationAvatar": {
         "label": "받아쓰기 아바타",
         "description": "받아쓰기 위젯에 목소리에 반응하는 픽셀 아트 아바타를 표시합니다."
