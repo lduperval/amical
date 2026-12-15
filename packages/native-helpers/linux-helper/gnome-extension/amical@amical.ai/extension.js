@@ -26,7 +26,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Config from 'resource:///org/gnome/shell/misc/config.js';
 
 export const API_VERSION = 1;
-const EXTENSION_VERSION = 3;
+const EXTENSION_VERSION = 4;
 const OBJECT_PATH = '/org/gnome/Shell/Extensions/Amical';
 const ERROR_PREFIX = 'org.gnome.Shell.Extensions.Amical.Error';
 
@@ -34,6 +34,14 @@ const ERROR_PREFIX = 'org.gnome.Shell.Extensions.Amical.Error';
 // processes events on its own loop; a short gap keeps modifiers and the key
 // from being coalesced or reordered.
 const CHORD_STEP_MS = 10;
+const MODIFIER_RELEASE_TIMEOUT_US = 900_000;
+const MODIFIER_POLL_MS = 20;
+const MODIFIER_STATES = [
+    [1 << 0, Clutter.ModifierType.SHIFT_MASK],
+    [1 << 1, Clutter.ModifierType.CONTROL_MASK],
+    [1 << 2, Clutter.ModifierType.MOD1_MASK],
+    [1 << 3, Clutter.ModifierType.MOD4_MASK | Clutter.ModifierType.SUPER_MASK],
+];
 // Movement notifications are coalesced so a compositor drag emits one signal
 // per settled position instead of one per frame.
 const MOVE_SETTLE_MS = 120;
@@ -63,6 +71,9 @@ const IFACE_XML = `
     </method>
     <method name="SendChord">
       <arg type="s" direction="in" name="chord"/>
+    </method>
+    <method name="GetShortcutModifiers">
+      <arg type="u" direction="out" name="modifiers"/>
     </method>
     <method name="PlaceWidget">
       <arg type="s" direction="in" name="title"/>
@@ -210,6 +221,12 @@ export default class AmicalExtension extends Extension {
         St.Clipboard.get_default().set_text(type, text);
     }
 
+    GetShortcutModifiers() {
+        const [, , state] = global.get_pointer();
+        return MODIFIER_STATES.reduce(
+            (mask, [flag, clutterMask]) => state & clutterMask ? mask | flag : mask, 0);
+    }
+
     SendChordAsync([chord], invocation) {
         const keyvals = CHORDS[chord];
         if (!keyvals) {
@@ -271,6 +288,8 @@ export default class AmicalExtension extends Extension {
             return;
         this._chordRunning = true;
         const {steps, invocation} = next;
+        const releaseDeadline = GLib.get_monotonic_time() + MODIFIER_RELEASE_TIMEOUT_US;
+        const focusedWindow = global.display.get_focus_window();
         let index = 0;
         const run = () => {
             if (!this._keyboard) {
@@ -278,6 +297,21 @@ export default class AmicalExtension extends Extension {
                 invocation.return_dbus_error(`${ERROR_PREFIX}.NoKeyboard`,
                     'The virtual keyboard went away');
                 return GLib.SOURCE_REMOVE;
+            }
+            if (index === 0) {
+                const focusChanged = global.display.get_focus_window() !== focusedWindow;
+                if (focusChanged || this.GetShortcutModifiers() !== 0) {
+                    if (!focusChanged && GLib.get_monotonic_time() < releaseDeadline) {
+                        GLib.timeout_add(GLib.PRIORITY_DEFAULT, MODIFIER_POLL_MS, run);
+                    } else {
+                        this._chordRunning = false;
+                        invocation.return_dbus_error(`${ERROR_PREFIX}.ChordBlocked`, focusChanged
+                            ? 'The focused window changed before the chord could be sent'
+                            : 'Release the shortcut modifiers before pasting or copying');
+                        this._pumpChords();
+                    }
+                    return GLib.SOURCE_REMOVE;
+                }
             }
             const [keyval, state] = steps[index++];
             this._keyboard.notify_keyval(GLib.get_monotonic_time(), keyval, state);

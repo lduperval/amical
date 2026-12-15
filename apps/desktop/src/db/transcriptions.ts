@@ -434,8 +434,13 @@ export async function getLatestTranscription() {
   const result = await db
     .select()
     .from(transcriptions)
-    .where(settledRowsOnly)
-    .orderBy(desc(transcriptions.timestamp))
+    .where(
+      and(
+        settledRowsOnly,
+        sql`trim(${transcriptions.text}, char(9, 10, 11, 12, 13, 32)) <> ''`,
+      ),
+    )
+    .orderBy(desc(transcriptions.timestamp), desc(transcriptions.id))
     .limit(1);
   return result[0] || null;
 }

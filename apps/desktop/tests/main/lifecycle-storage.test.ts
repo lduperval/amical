@@ -480,6 +480,23 @@ describe("lifecycle storage", () => {
     ).toEqual(["live"]);
   });
 
+  it("finds the last pasteable result after an empty or whitespace-only recording", async () => {
+    await createProvisionalTranscription({ sessionId: "completed" });
+    await stampTranscriptionDisposition("completed", {
+      disposition: "success",
+      text: "Previous words",
+    });
+    await createProvisionalTranscription({ sessionId: "empty" });
+    await stampTranscriptionDisposition("empty", { disposition: "empty" });
+    await createProvisionalTranscription({ sessionId: "whitespace" });
+    await stampTranscriptionDisposition("whitespace", {
+      disposition: "success",
+      text: " \t\n",
+    });
+
+    expect((await getLatestTranscription())?.sessionId).toBe("completed");
+  });
+
   it("by-id surfaces cannot see or touch provisional rows", async () => {
     await createProvisionalTranscription({
       sessionId: "live",

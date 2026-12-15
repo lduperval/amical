@@ -145,8 +145,60 @@ impl ShortcutsService {
         service.clone().spawn_signal_listener().await?;
         #[cfg(feature = "uinput")]
         service.clone().spawn_release_recovery();
+        #[cfg(feature = "gnome_ext")]
+        service.clone().spawn_modifier_release_recovery();
 
         Ok(service)
+    }
+
+    // GNOME may keep a portal shortcut active until the letter is released,
+    // even when the modifiers were lifted together. Only sample modifiers for
+    // active registered shortcuts; the portal still owns the trigger key.
+    #[cfg(feature = "gnome_ext")]
+    fn spawn_modifier_release_recovery(self: Arc<Self>) {
+        tokio::spawn(async move {
+            let shell = match Proxy::new(
+                &self.conn,
+                linux_helper::gnome_shell::DESTINATION,
+                linux_helper::gnome_shell::OBJECT_PATH,
+                linux_helper::gnome_shell::INTERFACE,
+            )
+            .await
+            {
+                Ok(shell) => shell,
+                Err(_) => return,
+            };
+            // Older extensions keep working with portal releases alone.
+            if read_gnome_modifiers(&shell).await.is_none() {
+                return;
+            }
+            let mut tick = tokio::time::interval(std::time::Duration::from_millis(25));
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tick.tick().await;
+                let mut state = self.state.lock().await;
+                if state.active.is_empty() {
+                    continue;
+                }
+                // The timeout bounds how long the portal listener can be
+                // delayed if the shell stops responding.
+                let Some(modifiers) = read_gnome_modifiers(&shell).await else {
+                    continue;
+                };
+                let released: Vec<_> = state
+                    .active
+                    .iter()
+                    .filter(|id| gnome_modifiers_released(&state.chords[*id], modifiers))
+                    .cloned()
+                    .collect();
+                for id in released {
+                    if let Some(keys) = state.change_active(&id, false) {
+                        eprintln!("[shortcuts] recovered GNOME modifier release: {id}");
+                        self.emit_chord_events("keyUp", &keys);
+                    }
+                }
+            }
+        });
     }
 
     /// In development environments where the .deb package is not installed,
@@ -553,6 +605,35 @@ Categories=Utility;\n";
     }
 }
 
+#[cfg(feature = "gnome_ext")]
+async fn read_gnome_modifiers(shell: &Proxy<'_>) -> Option<u32> {
+    tokio::time::timeout(
+        std::time::Duration::from_millis(100),
+        shell.call("GetShortcutModifiers", &()),
+    )
+    .await
+    .ok()?
+    .ok()
+}
+
+#[cfg(feature = "gnome_ext")]
+fn gnome_modifiers_released(chord: &[u32], held: u32) -> bool {
+    // Flags are the small D-Bus mask defined in the GNOME extension.
+    chord
+        .iter()
+        .filter_map(|&key| keycodes::modifier_for(key))
+        .any(|modifier| {
+            let flag = match modifier {
+                Modifier::Shift => 1 << 0,
+                Modifier::Ctrl => 1 << 1,
+                Modifier::Alt => 1 << 2,
+                Modifier::Logo => 1 << 3,
+                Modifier::Fn => return false,
+            };
+            held & flag == 0
+        })
+}
+
 /// Human-readable label for the compositor's shortcut settings UI.
 fn chord_description(chord: &[u32]) -> String {
     let keys = chord
@@ -635,6 +716,19 @@ mod tests {
         assert_eq!(state.change_active("ptt", false), Some(vec![58]));
         assert_eq!(state.change_active("toggle", false), Some(vec![59, 56, 6]));
         assert!(state.active.is_empty());
+    }
+
+    #[cfg(feature = "gnome_ext")]
+    #[test]
+    fn gnome_recovers_when_any_chord_modifier_is_released_before_the_letter() {
+        let alt = 1 << 2;
+        let super_key = 1 << 3;
+        let alt_super_z = [58, 55, 6];
+        assert!(!gnome_modifiers_released(&alt_super_z, alt | super_key));
+        assert!(gnome_modifiers_released(&alt_super_z, alt));
+        assert!(gnome_modifiers_released(&alt_super_z, super_key));
+        assert!(gnome_modifiers_released(&alt_super_z, 0));
+        assert!(!gnome_modifiers_released(&[6], 0));
     }
 
     #[test]

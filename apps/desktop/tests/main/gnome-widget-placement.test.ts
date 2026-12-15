@@ -17,11 +17,15 @@ const source = readFileSync(
 
 function setup() {
   let nextId = 0;
+  let clock = 0;
+  let heldModifiers = 0;
+  const notifyKeyval = vi.fn();
   const timers = new Map<number, () => void>();
   const signals = new Map<number, { name: string; callback: () => void }>();
   const GLib = {
     PRIORITY_DEFAULT: 0,
     SOURCE_REMOVE: false,
+    get_monotonic_time: () => clock,
     timeout_add: (_priority: number, _ms: number, callback: () => void) => {
       timers.set(++nextId, callback);
       return nextId;
@@ -42,13 +46,30 @@ function setup() {
     Extension: class {},
     GLib,
     Meta: { GrabOp: { MOVING: 1, KEYBOARD_MOVING: 257 } },
-    Clutter: {},
+    Clutter: {
+      ModifierType: {
+        SHIFT_MASK: 1 << 0,
+        CONTROL_MASK: 1 << 2,
+        MOD1_MASK: 1 << 3,
+        MOD4_MASK: 1 << 6,
+        SUPER_MASK: 1 << 26,
+      },
+      KEY_Control_L: 0xffe3,
+      KEY_v: 0x76,
+      KeyState: { PRESSED: 1, RELEASED: 0 },
+    },
+    global: {
+      display: { get_focus_window: () => null },
+      get_pointer: () => [0, 0, heldModifiers],
+    },
     logError: (error: Error) => {
       throw error;
     },
   });
   const extension = new Extension();
   extension._widgets = new Map();
+  extension._chordQueue = [];
+  extension._keyboard = { notify_keyval: notifyKeyval };
   extension._dbus = { emit_signal: vi.fn() };
   let frame = { x: 2200, y: 150, width: 118, height: 34 };
   const window = {
@@ -74,7 +95,8 @@ function setup() {
     for (const signal of [...signals.values()])
       if (signal.name === name) signal.callback();
   }
-  function settle() {
+  function settle(elapsedMs = 20) {
+    clock += elapsedMs * 1000;
     for (const [id, callback] of [...timers]) {
       timers.delete(id);
       callback();
@@ -98,8 +120,48 @@ function setup() {
     emit,
     frame: () => frame,
     timers,
+    notifyKeyval,
+    setHeldModifiers: (value: number) => {
+      heldModifiers = value;
+    },
   };
 }
+
+describe("GNOME paste shortcut", () => {
+  it("waits for the physical Alt and Shift modifiers before injecting paste", () => {
+    const { extension, setHeldModifiers, settle, notifyKeyval } = setup();
+    const invocation = { return_value: vi.fn(), return_dbus_error: vi.fn() };
+    setHeldModifiers((1 << 3) | (1 << 0));
+    extension.SendChordAsync(["paste"], invocation);
+    setHeldModifiers(1 << 3);
+    settle();
+    expect(notifyKeyval).not.toHaveBeenCalled();
+    setHeldModifiers(0);
+    for (let frame = 0; frame < 4; frame++) settle();
+    expect(
+      notifyKeyval.mock.calls.map(([, key, state]) => [key, state]),
+    ).toEqual([
+      [0xffe3, 1],
+      [0x76, 1],
+      [0x76, 0],
+      [0xffe3, 0],
+    ]);
+    expect(invocation.return_value).toHaveBeenCalledOnce();
+  });
+
+  it("returns an error without injecting if a modifier remains held", () => {
+    const { extension, setHeldModifiers, settle, notifyKeyval } = setup();
+    const invocation = { return_value: vi.fn(), return_dbus_error: vi.fn() };
+    setHeldModifiers(1 << 3);
+    extension.SendChordAsync(["paste"], invocation);
+    settle(900);
+    expect(notifyKeyval).not.toHaveBeenCalled();
+    expect(invocation.return_dbus_error).toHaveBeenCalledWith(
+      expect.stringContaining("ChordBlocked"),
+      expect.stringContaining("Release the shortcut modifiers"),
+    );
+  });
+});
 
 describe("GNOME widget placement", () => {
   it("does not save resize/show/placement feedback as a user drag", () => {
