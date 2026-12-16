@@ -128,7 +128,9 @@ ipcMain.handle(
 // Set App User Model ID for Windows (required for Squirrel.Windows)
 if (isWindows()) {
   app.setAppUserModelId(
-    app.isPackaged ? "ai.amical.desktop" : "ai.amical.desktop.dev",
+    !app.isPackaged || app.getName() === "AmicalDev"
+      ? "ai.amical.desktop.dev"
+      : "ai.amical.desktop",
   );
 }
 

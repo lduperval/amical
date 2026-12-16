@@ -94,6 +94,7 @@ describe("AutoUpdaterService", () => {
 
   beforeEach(async () => {
     (app as unknown as { isPackaged: boolean }).isPackaged = true;
+    vi.mocked(app.getName).mockReturnValue("Amical");
     autoUpdater.removeAllListeners();
     vi.clearAllMocks();
     vi.mocked(app.getVersion).mockReturnValue("0.1.0-test");
@@ -140,6 +141,34 @@ describe("AutoUpdaterService", () => {
     service.cleanup();
     vi.useRealTimers();
     (app as unknown as { isPackaged: boolean }).isPackaged = false;
+    vi.mocked(app.getName).mockReturnValue("Amical");
+  });
+
+  it("does not initialize official updates for an installed AmicalDev build", async () => {
+    service.cleanup();
+    vi.clearAllMocks();
+    vi.mocked(app.getName).mockReturnValue("AmicalDev");
+    service = AutoUpdaterService.createForTests();
+
+    await service.initialize(
+      settingsService as any,
+      telemetry as any,
+      remoteConfig as any,
+      recordingLifecycle as any,
+    );
+
+    expect(autoUpdater.setFeedURL).not.toHaveBeenCalled();
+    expect(settingsService.getUpdateChannel).not.toHaveBeenCalled();
+  });
+
+  it("does not manually check official updates from an installed AmicalDev build", async () => {
+    vi.mocked(app.getName).mockReturnValue("AmicalDev");
+    vi.clearAllMocks();
+
+    await service.checkForUpdates(true);
+
+    expect(net.fetch).not.toHaveBeenCalled();
+    expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled();
   });
 
   it("cleans up its channel listener without removing other services' listeners", () => {

@@ -199,8 +199,8 @@ export class AutoUpdaterService extends EventEmitter {
     remoteConfigService: RemoteConfigService,
     recordingLifecycle: RecordingLifecycle,
   ): Promise<void> {
-    if (!app.isPackaged) {
-      logger.updater.info("Skipping auto-updater: app is not packaged");
+    if (!app.isPackaged || app.getName() === "AmicalDev") {
+      logger.updater.info("Skipping auto-updater: development build");
       return;
     }
 
@@ -647,8 +647,8 @@ export class AutoUpdaterService extends EventEmitter {
   }
 
   async checkForUpdates(userInitiated = false): Promise<void> {
-    if (!app.isPackaged) {
-      logger.updater.info("Skipping update check: app is not packaged");
+    if (!app.isPackaged || app.getName() === "AmicalDev") {
+      logger.updater.info("Skipping update check: development build");
       return;
     }
 
